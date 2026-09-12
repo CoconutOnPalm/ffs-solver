@@ -1,0 +1,3 @@
+[submodule "schedulib"]
+	path = schedulib
+	url = https://github.com/CoconutOnPalm/schedulib.git
