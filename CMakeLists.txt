@@ -8,6 +8,7 @@ SET(FLAGS -ggdb3)
 add_subdirectory(schedulib)
 
 file(GLOB_RECURSE FFS_SOLVER_SRC src/solver/*.cpp)
+file(GLOB_RECURSE FFS_DATASET_GENERATOR_SRC src/ffs-dataset-generator/*.cpp)
 
 FetchContent_Declare (
    argparse
@@ -19,3 +20,7 @@ FetchContent_MakeAvailable(argparse)
 add_executable(ffs-solver ${FFS_SOLVER_SRC})
 target_compile_options(ffs-solver PRIVATE ${FLAGS})
 target_link_libraries(ffs-solver PRIVATE stdc++exp schedulib argparse)
+
+add_executable(ffs-dataset-generator ${FFS_DATASET_GENERATOR_SRC})
+target_compile_options(ffs-dataset-generator PRIVATE ${FLAGS})
+target_link_libraries(ffs-dataset-generator PRIVATE stdc++exp schedulib argparse)
