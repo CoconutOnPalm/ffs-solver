@@ -70,3 +70,7 @@ Testing/
 
 # vscode
 .vscode
+
+# project specific
+examples/
+ffs-dataset/
