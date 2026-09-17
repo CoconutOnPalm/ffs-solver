@@ -20,7 +20,8 @@ void FFSSolver::run()
 		{ "rand", [&]() -> sl::Schedule { return m_ffs->random(std::move(std::mt19937_64{0})); } },
 	};
 	const std::map<std::string, std::function<void(sl::Schedule&)>> heuristic_map = {
-		{"local-search", [&](sl::Schedule& s) -> void { s.local_search(10'000); }},
+		{"local-search", [&](sl::Schedule& s) -> void { s.local_search(m_max_iterations, m_neighborhood); }},
+		{"N5", [&](sl::Schedule& s) -> void { s.local_search(m_max_iterations, m_neighborhood); }},
 		// other not supported yet
 	};
 
@@ -48,10 +49,13 @@ void FFSSolver::run()
 	FFS_INFO("Improvement heuristic: {}", m_improvement_heuristic);
 	FFS_INFO("Makespan: {}", schedule.makespan());
 	FFS_INFO("Tardiness: {}", schedule.tardiness());
+
+	FFS_INFO("Saving to file: '{}'", m_out_filename.string());
+	schedule.dump_to_file(std::move(m_out_filename));
 }
 
 sl::FlexibleFlowShop FFSSolver::parse_args(const int argc, const char* const argv[]) {
-	const static std::map<std::string, std::function<std::expected<sl::FlexibleFlowShop, sl::Error>(std::filesystem::path&& filename)>> serializer_map = {
+	const static std::map<std::string, std::function<std::expected<sl::FlexibleFlowShop, sl::Error>(std::filesystem::path filename)>> serializer_map = {
 		{
 			".yaml", 
 			[](std::filesystem::path&& filename) { 
@@ -79,18 +83,32 @@ sl::FlexibleFlowShop FFSSolver::parse_args(const int argc, const char* const arg
 			}
 		},
 	};
+	const static std::map<std::string, sl::Neighborhood> neighborhood_str_map = {
+		{"complete", sl::Neighborhood::Complete},
+		{"N5", sl::Neighborhood::N5},
+	};
 
 	argparse::ArgumentParser parser("ffs-solver", "0.1");
 	parser.add_argument("file")
 		.help(std::format("input file, could be any of: {}", serializer_map | std::views::keys));
+	parser.add_argument("-o", "--output-file")
+		.help("schedule graph output filename")
+		.default_value("");
 	parser.add_argument("-a", "--algorithm")
-		.help(std::format("algorithm used for getting the initial solution"))
+		.help("algorithm used for getting the initial solution")
 		.choices("bpss", "erd", "edd", "wspt", "wlpt", "rand")
 		.default_value("bpss");
-	parser.add_argument("-i", "--heuristic")
-		.help(std::format("heuristic used to improve the initial solution"))
+	parser.add_argument("-m", "--heuristic")
+		.help("heuristic used to improve the initial solution")
 		.choices("local-search", "tabu-search", "simulated-annealing", "genetic", "none")
 		.default_value("none");
+	parser.add_argument("-i", "--max-iterations")
+		.help("maximum iterations allowed in the heuristic")
+		.default_value("10000");
+	parser.add_argument("-n", "--neighborhood")
+		.help("neighborhood type")
+		.choices("complete", "N5")
+		.default_value("N5");
 
 	try {
 		parser.parse_args(argc, argv);
@@ -100,17 +118,36 @@ sl::FlexibleFlowShop FFSSolver::parse_args(const int argc, const char* const arg
 		std::exit(1);
 	}
 	
-	std::filesystem::path filename = parser.get("file");
+	m_filename = parser.get("file");
 	m_initial_algorithm = parser.get("--algorithm");
 	m_improvement_heuristic = parser.get("--heuristic");
-	if (!std::filesystem::exists(filename)) {
-		FFS_ERROR("'{}': no such file", filename.string());
+	m_max_iterations = std::stoull(parser.get("--max-iterations"));
+	const std::string n_string = parser.get("neighborhood");
+	const auto n_it = neighborhood_str_map.find(n_string);
+	if (n_it == neighborhood_str_map.end()) {
+		SL_ERROR("Invalid neighborhood provided: '{}'", n_string);
+		std::cerr << parser << std::endl;
 		std::exit(1);
 	}
-	const auto it = serializer_map.find(filename.extension().string());
-	// TODO: remove .json once supported
-	if (it == serializer_map.end() || filename.extension().string() == ".json") {
-		SL_ERROR("Sorry, extension not supported: '{}", filename.extension().string());
+
+	const std::string out_filename = parser.get("-o");
+	if (out_filename.empty()) {
+		m_out_filename = m_filename;
+		m_out_filename.replace_filename(m_filename.filename().string() + "_graph");
+		m_out_filename.replace_extension(".yaml");
+	} else {
+		m_out_filename = out_filename;
 	}
-	return it->second(std::move(filename)).value(); // exits if error
+	
+	if (!std::filesystem::exists(m_filename)) {
+		FFS_ERROR("'{}': no such file", m_filename.string());
+		std::exit(1);
+	}
+	const auto it = serializer_map.find(m_filename.extension().string());
+	// TODO: remove .json once supported
+	if (it == serializer_map.end() || m_filename.extension().string() == ".json") {
+		SL_ERROR("Sorry, extension not supported: '{}", m_filename.extension().string());
+		std::exit(1);
+	}
+	return it->second(m_filename).value(); // exits if error
 }
