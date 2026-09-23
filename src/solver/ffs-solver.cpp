@@ -2,6 +2,8 @@
 
 #include <array>
 #include <argparse/argparse.hpp>
+#include <fstream>
+#include <nlohmann/json.hpp>
 #include "../macros.hpp"
 
 
@@ -35,6 +37,8 @@ void FFSSolver::run()
 	FFS_INFO("Initial algorithm: {}", m_initial_algorithm);
 
 	sl::Schedule schedule = algorithm->second();
+	const float initial_makespan = schedule.makespan();
+	const float initial_tardiness = schedule.tardiness();
 
 	FFS_INFO("Makespan: {}", schedule.makespan());
 	FFS_INFO("Tardiness: {}", schedule.tardiness());
@@ -49,6 +53,26 @@ void FFSSolver::run()
 	FFS_INFO("Improvement heuristic: {}", m_improvement_heuristic);
 	FFS_INFO("Makespan: {}", schedule.makespan());
 	FFS_INFO("Tardiness: {}", schedule.tardiness());
+
+	if (!m_result_filename.empty()) {
+		const nlohmann::json result = {
+			{"input_file", m_filename.string()},
+			{"algorithm", m_initial_algorithm},
+			{"heuristic", m_improvement_heuristic},
+			{"neighborhood", m_neighborhood == sl::Neighborhood::N5 ? "N5" : "complete"},
+			{"max_iterations", m_max_iterations},
+			{"initial_makespan", initial_makespan},
+			{"initial_tardiness", initial_tardiness},
+			{"makespan", schedule.makespan()},
+			{"tardiness", schedule.tardiness()}
+		};
+		std::ofstream result_file(m_result_filename);
+		if (!result_file) {
+			FFS_ERROR("Could not open result file: '{}'", m_result_filename.string());
+			return;
+		}
+		result_file << result.dump(2) << '\n';
+	}
 
 	FFS_INFO("Saving to file: '{}'", m_out_filename.string());
 	schedule.dump_to_file(std::move(m_out_filename));
@@ -94,13 +118,16 @@ sl::FlexibleFlowShop FFSSolver::parse_args(const int argc, const char* const arg
 	parser.add_argument("-o", "--output-file")
 		.help("schedule graph output filename")
 		.default_value("");
+	parser.add_argument("--result-file")
+		.help("JSON file containing the final benchmark metrics")
+		.default_value("");
 	parser.add_argument("-a", "--algorithm")
 		.help("algorithm used for getting the initial solution")
 		.choices("bpss", "erd", "edd", "wspt", "wlpt", "rand")
 		.default_value("bpss");
 	parser.add_argument("-m", "--heuristic")
 		.help("heuristic used to improve the initial solution")
-		.choices("local-search", "tabu-search", "simulated-annealing", "genetic", "none")
+		.choices("local-search", "none")
 		.default_value("none");
 	parser.add_argument("-i", "--max-iterations")
 		.help("maximum iterations allowed in the heuristic")
@@ -131,6 +158,7 @@ sl::FlexibleFlowShop FFSSolver::parse_args(const int argc, const char* const arg
 	}
 
 	const std::string out_filename = parser.get("-o");
+	m_result_filename = parser.get("--result-file");
 	if (out_filename.empty()) {
 		m_out_filename = m_filename;
 		m_out_filename.replace_filename(m_filename.filename().string() + "_graph");

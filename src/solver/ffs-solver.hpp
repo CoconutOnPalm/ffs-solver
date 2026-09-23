@@ -8,6 +8,7 @@ private:
 
 	std::filesystem::path m_filename;
 	std::filesystem::path m_out_filename;
+	std::filesystem::path m_result_filename;
 	std::string m_initial_algorithm {"bpss"};
 	std::string m_improvement_heuristic {"local-search"};
 	size_t m_max_iterations {10'000};

@@ -91,8 +91,8 @@ void FFSDatasetGenerator::generate_uniform(std::mt19937_64& gen) const
 	std::uniform_int_distribution<uint32_t> stage_size_dist(m_options.stage_size_range.a, m_options.stage_size_range.b);
 	std::uniform_real_distribution<float> machine_speed_dist(m_options.machine_speed_range.a, m_options.machine_speed_range.b);
 	std::uniform_int_distribution<uint32_t> job_count_dist(m_options.job_count_range.a, m_options.job_count_range.b);
-	std::uniform_int_distribution<uint32_t> p_dist(m_options.processing_time_range.a, m_options.processing_time_range.b);
-	std::uniform_int_distribution<uint32_t> s_dist(m_options.setup_time_range.a, m_options.setup_time_range.b);
+	std::uniform_real_distribution<float> p_dist(m_options.processing_time_range.a, m_options.processing_time_range.b);
+	std::uniform_real_distribution<float> s_dist(m_options.setup_time_range.a, m_options.setup_time_range.b);
 	std::negative_binomial_distribution<> release_dist(1, 0.25);
 	
 	for (size_t k = 0; k < m_options.n_cases; k++) {
@@ -129,8 +129,8 @@ void FFSDatasetGenerator::generate_normal(std::mt19937_64& gen) const
 	std::uniform_int_distribution<uint32_t> stage_size_dist_select(m_options.stage_size_range.a, m_options.stage_size_range.b);
 	std::uniform_real_distribution<float> machine_speed_dist_select(m_options.machine_speed_range.a, m_options.machine_speed_range.b);
 	std::uniform_int_distribution<uint32_t> job_count_dist(m_options.job_count_range.a, m_options.job_count_range.b);
-	std::uniform_int_distribution<uint32_t> p_dist_select(m_options.processing_time_range.a, m_options.processing_time_range.b);
-	std::uniform_int_distribution<uint32_t> s_dist_select(m_options.setup_time_range.a, m_options.setup_time_range.b);
+	std::uniform_real_distribution<float> p_dist_select(m_options.processing_time_range.a, m_options.processing_time_range.b);
+	std::uniform_real_distribution<float> s_dist_select(m_options.setup_time_range.a, m_options.setup_time_range.b);
 	std::negative_binomial_distribution<> release_dist(1, 0.25);
 
 	std::normal_distribution stage_size_dist(static_cast<double>(stage_size_dist_select(gen)));
@@ -140,23 +140,30 @@ void FFSDatasetGenerator::generate_normal(std::mt19937_64& gen) const
 	
 	for (size_t k = 0; k < m_options.n_cases; k++) {
 		sl::ProductionLine production_line;
-		const uint32_t prod_line_size = prod_line_size_dist(gen);
+		uint32_t prod_line_size = prod_line_size_dist(gen);
+		constraint(prod_line_size, m_options.prod_line_range);
 		for (uint32_t i = 0; i < prod_line_size; i++) {
-			const uint32_t stage_size = stage_size_dist(gen);
+			uint32_t stage_size = stage_size_dist(gen);
+			constraint(stage_size, m_options.stage_size_range);
 			std::vector<sl::Machine> machines;
 			machines.reserve(stage_size);
 			for (size_t j = 0; j < stage_size; j++) {
-				machines.emplace_back(std::format("M{}", i), machine_speed_dist(gen));
+				machines.emplace_back(std::format("M{}", j), machine_speed_dist(gen));
 			}
 			production_line.add_stage(std::format("S{}", i), std::move(machines));
 		}
 
-		const uint32_t job_count = job_count_dist(gen);
+		uint32_t job_count = job_count_dist(gen);
+		constraint(job_count, m_options.job_count_range);
 		sl::JobBuffer job_buffer(production_line.stage_count(), job_count);
 		for (size_t i = 0; i < job_count; i++) {
 			sl::TaskBuffer task_buffer(production_line.stage_count());
 			for (size_t j = 0; j < production_line.stage_count(); j++) {
-				task_buffer.add(p_dist(gen), s_dist(gen), {});
+				float p = p_dist(gen);
+				float s = s_dist(gen);
+				constraint(p, m_options.processing_time_range);
+				constraint(s, m_options.setup_time_range);
+				task_buffer.add(p, s);
 			}
 			job_buffer.push(std::format("J{}", i), release_dist(gen), 0.f, task_buffer.tasks());
 		}

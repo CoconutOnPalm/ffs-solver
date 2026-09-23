@@ -13,6 +13,16 @@ struct Range
 };
 
 
+template <typename T>
+inline void constraint(T& variable, const Range<T>& range) {
+	if (variable < range.a) {
+		variable = range.a;
+	} else if (variable > range.b) {
+		variable = range.b;
+	}
+}
+
+
 class FFSDatasetGenerator {
 private:
 

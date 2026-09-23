@@ -48,38 +48,29 @@ namespace _internal
 		template <typename... Args>
 		static void info(const std::format_string<Args...> format_str, Args&&... args)
 		{
-			if constexpr (is_release) {
-				return;
-			}
 			std::lock_guard lock(print_mutex);
-			std::println(std::cerr, "{}[INFO]{}: {}", CYAN, RESET, std::format(format_str, std::forward<Args>(args)...));
+			std::println(std::cerr, "{}[info]{}: {}", CYAN, RESET, std::format(format_str, std::forward<Args>(args)...));
 		}
 
 		template <typename... Args>
 		static void warning(const std::format_string<Args...> format_str, Args&&... args)
 		{
-			if constexpr (is_release) {
-				return;
-			}
 			std::lock_guard lock(print_mutex);
-			std::println(std::cerr, "{}[WARNING]{}: {}", YELLOW, RESET, std::format(format_str, std::forward<Args>(args)...));
+			std::println(std::cerr, "{}[warning]{}: {}", YELLOW, RESET, std::format(format_str, std::forward<Args>(args)...));
 		}
 
 		template <typename... Args>
 		static void error(const std::format_string<Args...> format_str, Args&&... args)
 		{
-			if constexpr (is_release) {
-				return;
-			}
 			std::lock_guard lock(print_mutex);
-			std::println(std::cerr, "{}[ERROR]{}: {}", RED, RESET, std::format(format_str, std::forward<Args>(args)...));
+			std::println(std::cerr, "{}[error]{}: {}", RED, RESET, std::format(format_str, std::forward<Args>(args)...));
 		}
 
 		template <typename... Args>
 		static void fatal(const int exit_code, const std::format_string<Args...> format_str, Args&&... args)
 		{
 			std::lock_guard lock(print_mutex);
-			std::println(std::cerr, "{}[FATAL]{}: {}", MAGENTA, RESET, std::format(format_str, std::forward<Args>(args)...));
+			std::println(std::cerr, "{}[fatal]{}: {}", MAGENTA, RESET, std::format(format_str, std::forward<Args>(args)...));
 			std::exit(exit_code);
 		}
 
@@ -89,7 +80,7 @@ namespace _internal
 			std::lock_guard lock(print_mutex);
 			std::println(std::cerr, 
 				"{}| {}:{}{}\n"
-				"{}[INTERNAL ERROR]{}: {}", 
+				"{}[internal error]{}: {}", 
 				FAINT, file, line, RESET,
 				RED, RESET, std::format(format_str, std::forward<Args>(args)...));
 		}
@@ -98,7 +89,7 @@ namespace _internal
 	private:
 
 		GlobalLogger() = default;
-		~GlobalLogger();
+		~GlobalLogger() = default;
 
 	};
 	
