@@ -26,7 +26,7 @@ FetchContent_MakeAvailable(argparse nlohmann_json)
 
 add_executable(ffs-solver ${FFS_SOLVER_SRC})
 target_compile_options(ffs-solver PRIVATE ${FLAGS})
-target_link_libraries(ffs-solver PRIVATE stdc++exp schedulib_dbg argparse nlohmann_json::nlohmann_json)
+target_link_libraries(ffs-solver PRIVATE stdc++exp schedulib argparse nlohmann_json::nlohmann_json)
 
 add_executable(ffs-dataset-generator ${FFS_DATASET_GENERATOR_SRC})
 target_compile_options(ffs-dataset-generator PRIVATE ${FLAGS})

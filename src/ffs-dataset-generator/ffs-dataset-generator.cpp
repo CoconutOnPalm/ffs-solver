@@ -103,7 +103,7 @@ void FFSDatasetGenerator::generate_uniform(std::mt19937_64& gen) const
 			std::vector<sl::Machine> machines;
 			machines.reserve(stage_size);
 			for (size_t j = 0; j < stage_size; j++) {
-				machines.emplace_back(std::format("M{}", i), machine_speed_dist(gen));
+				machines.emplace_back(std::format("M{}", j), machine_speed_dist(gen));
 			}
 			production_line.add_stage(std::format("S{}", i), std::move(machines));
 		}
@@ -133,10 +133,11 @@ void FFSDatasetGenerator::generate_normal(std::mt19937_64& gen) const
 	std::uniform_real_distribution<float> s_dist_select(m_options.setup_time_range.a, m_options.setup_time_range.b);
 	std::negative_binomial_distribution<> release_dist(1, 0.25);
 
-	std::normal_distribution stage_size_dist(static_cast<double>(stage_size_dist_select(gen)));
-	std::normal_distribution machine_speed_dist(static_cast<double>(machine_speed_dist_select(gen)));
-	std::normal_distribution p_dist(static_cast<double>(p_dist_select(gen)));
-	std::normal_distribution s_dist(static_cast<double>(s_dist_select(gen)));
+	constexpr double variance = 2.0;
+	std::normal_distribution stage_size_dist(static_cast<double>(stage_size_dist_select(gen)), variance);
+	std::normal_distribution machine_speed_dist(static_cast<double>(machine_speed_dist_select(gen)), variance);
+	std::normal_distribution p_dist(static_cast<double>(p_dist_select(gen)), variance);
+	std::normal_distribution s_dist(static_cast<double>(s_dist_select(gen)), variance);
 	
 	for (size_t k = 0; k < m_options.n_cases; k++) {
 		sl::ProductionLine production_line;
@@ -148,7 +149,9 @@ void FFSDatasetGenerator::generate_normal(std::mt19937_64& gen) const
 			std::vector<sl::Machine> machines;
 			machines.reserve(stage_size);
 			for (size_t j = 0; j < stage_size; j++) {
-				machines.emplace_back(std::format("M{}", j), machine_speed_dist(gen));
+				float v = machine_speed_dist(gen);
+				constraint(v, m_options.machine_speed_range);
+				machines.emplace_back(std::format("M{}", j), v);
 			}
 			production_line.add_stage(std::format("S{}", i), std::move(machines));
 		}
