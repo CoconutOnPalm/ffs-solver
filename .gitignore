@@ -74,3 +74,10 @@ Testing/
 # project specific
 examples/
 ffs-dataset/
+ffs-reference-dataset/
+
+# data
+*.json
+*.yml
+*.yaml
+*.png

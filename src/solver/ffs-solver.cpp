@@ -22,8 +22,9 @@ void FFSSolver::run()
 		{ "rand", [&]() -> sl::Schedule { return m_ffs->random(std::move(std::mt19937_64{0})); } },
 	};
 	const std::map<std::string, std::function<void(sl::Schedule&)>> heuristic_map = {
-		{"local-search", [&](sl::Schedule& s) -> void { s.local_search(m_max_iterations, m_neighborhood); }},
-		{"N5", [&](sl::Schedule& s) -> void { s.local_search(m_max_iterations, m_neighborhood); }},
+		{"none", [&](sl::Schedule& s) -> void { /* noop */ }},
+		{"local-search", [&](sl::Schedule& s) -> void { s.local_search(m_neighborhood, m_max_iterations, m_stagnation_tolerance); }},
+		{"tabu-search", [&](sl::Schedule& s) -> void { s.tabu_search(m_neighborhood, m_max_iterations, m_stagnation_tolerance, 7); }},
 		// other not supported yet
 	};
 
@@ -76,6 +77,11 @@ void FFSSolver::run()
 
 	FFS_INFO("Saving to file: '{}'", m_out_filename.string());
 	schedule.dump_to_file(std::move(m_out_filename));
+
+	// TODO: set log level to warn
+	if (m_verbose_output) {
+		std::println("{} {}", schedule.makespan(), schedule.tardiness());
+	}
 }
 
 sl::FlexibleFlowShop FFSSolver::parse_args(const int argc, const char* const argv[]) {
@@ -127,7 +133,7 @@ sl::FlexibleFlowShop FFSSolver::parse_args(const int argc, const char* const arg
 		.default_value("bpss");
 	parser.add_argument("-m", "--heuristic")
 		.help("heuristic used to improve the initial solution")
-		.choices("local-search", "none")
+		.choices("none", "local-search", "tabu-search")
 		.default_value("none");
 	parser.add_argument("-i", "--max-iterations")
 		.help("maximum iterations allowed in the heuristic")
@@ -136,6 +142,9 @@ sl::FlexibleFlowShop FFSSolver::parse_args(const int argc, const char* const arg
 		.help("neighborhood type")
 		.choices("complete", "N5")
 		.default_value("N5");
+	parser.add_argument("--verbose")
+		.help("prints verbose output: \"<makespan> <tardiness>\"")
+		.flag();
 
 	try {
 		parser.parse_args(argc, argv);
@@ -145,6 +154,7 @@ sl::FlexibleFlowShop FFSSolver::parse_args(const int argc, const char* const arg
 		std::exit(1);
 	}
 	
+	m_verbose_output = parser.get<bool>("--verbose");
 	m_filename = parser.get("file");
 	m_initial_algorithm = parser.get("--algorithm");
 	m_improvement_heuristic = parser.get("--heuristic");
