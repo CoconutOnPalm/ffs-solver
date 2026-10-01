@@ -60,7 +60,7 @@ void FFSSolver::run()
 			{"input_file", m_filename.string()},
 			{"algorithm", m_initial_algorithm},
 			{"heuristic", m_improvement_heuristic},
-			{"neighborhood", m_neighborhood == sl::Neighborhood::N5 ? "N5" : "complete"},
+			{"neighborhood", std::format("{}", m_neighborhood)},
 			{"max_iterations", m_max_iterations},
 			{"initial_makespan", initial_makespan},
 			{"initial_tardiness", initial_tardiness},
@@ -116,6 +116,7 @@ sl::FlexibleFlowShop FFSSolver::parse_args(const int argc, const char* const arg
 	const static std::map<std::string, sl::Neighborhood> neighborhood_str_map = {
 		{"complete", sl::Neighborhood::Complete},
 		{"N5", sl::Neighborhood::N5},
+		{"adjacent", sl::Neighborhood::Adjacent},
 	};
 
 	argparse::ArgumentParser parser("ffs-solver", "0.1");
@@ -140,7 +141,7 @@ sl::FlexibleFlowShop FFSSolver::parse_args(const int argc, const char* const arg
 		.default_value("10000");
 	parser.add_argument("-n", "--neighborhood")
 		.help("neighborhood type")
-		.choices("complete", "N5")
+		.choices("complete", "N5", "adjacent")
 		.default_value("N5");
 	parser.add_argument("--verbose")
 		.help("prints verbose output: \"<makespan> <tardiness>\"")
@@ -166,6 +167,7 @@ sl::FlexibleFlowShop FFSSolver::parse_args(const int argc, const char* const arg
 		std::cerr << parser << std::endl;
 		std::exit(1);
 	}
+	m_neighborhood = n_it->second;
 
 	const std::string out_filename = parser.get("-o");
 	m_result_filename = parser.get("--result-file");

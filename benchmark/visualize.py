@@ -55,11 +55,8 @@ def average_values(
     tardiness_weight: float,
 ) -> dict[str, dict[str, float]]:
     totals: defaultdict[tuple[str, str], list[float]] = defaultdict(list)
-    reference_scores = {
-        (str(case["test_set"]), str(case["test_name"]), str(case["neighborhood"])): (
-            float(case["makespan"]) * makespan_weight
-            + float(case["tardiness"]) * tardiness_weight
-        )
+    reference_cases = {
+        (str(case["test_set"]), str(case["test_name"]), str(case["neighborhood"])): case
         for case in cases
         if case["algorithm"] == "rand" and case["heuristic"] == "none"
     }
@@ -69,23 +66,36 @@ def average_values(
                 makespan_weight * float(case["makespan"])
                 + tardiness_weight * float(case["tardiness"])
             )
-        elif value_key == "relative_score":
-            score = (
-                makespan_weight * float(case["makespan"])
-                + tardiness_weight * float(case["tardiness"])
-            )
+        elif value_key in {"relative_score", "relative_makespan", "relative_tardiness"}:
             reference_key = (
                 str(case["test_set"]),
                 str(case["test_name"]),
                 str(case["neighborhood"]),
             )
-            reference_score = reference_scores[reference_key]
-            if reference_score == 0:
-                raise ValueError(
-                    f"Reference score is zero for {reference_key}; "
-                    "relative score cannot be calculated"
+            reference_case = reference_cases[reference_key]
+            if value_key == "relative_score":
+                value = (
+                    makespan_weight * float(case["makespan"])
+                    + tardiness_weight * float(case["tardiness"])
                 )
-            value = (reference_score - score) / reference_score * 100
+                reference_value = (
+                    makespan_weight * float(reference_case["makespan"])
+                    + tardiness_weight * float(reference_case["tardiness"])
+                )
+            else:
+                metric = value_key.removeprefix("relative_")
+                value = float(case[metric])
+                reference_value = float(reference_case[metric])
+            if reference_value == 0:
+                if value == 0:
+                    value = 0.0
+                else:
+                    raise ValueError(
+                        f"Reference {value_key} is zero for {reference_key}; "
+                        "relative value cannot be calculated"
+                    )
+            else:
+                value = (reference_value - value) / reference_value * 100
         else:
             value = float(case[value_key])
         totals[(str(case[x_key]), str(case[series_key]))].append(value)
@@ -121,13 +131,15 @@ def plot_comparison(
     width = 0.8 / max(len(series_values), 1)
     positions = list(range(len(x_values)))
 
-    horizontal = value_key == "relative_score"
+    horizontal = value_key.startswith("relative_")
     figure, axis = plt.subplots(figsize=(11, 6) if not horizontal else (11, 8))
     metric_labels = {
         "score": "score",
         "relative_score": "improvement vs rand/none (%)",
         "makespan": "makespan",
         "tardiness": "tardiness",
+        "relative_makespan": "improvement in makespan vs rand/none (%)",
+        "relative_tardiness": "improvement in tardiness vs rand/none (%)",
         "computing_time_seconds": "computing time (seconds)",
     }
     metric_label = metric_labels[value_key]
@@ -141,12 +153,10 @@ def plot_comparison(
             bars = axis.barh(offsets, values, height=width, label=series_value)
         else:
             bars = axis.bar(offsets, values, width=width, label=series_value)
-        labels = [
-            ""
-            if math.isnan(value)
-            else f"{value:+.1f}%" if value != 0 else "0.0%"
-            for value in values
-        ]
+        if value_key.startswith("relative_"):
+            labels = ["" if math.isnan(value) else f"{value:+.1f}%" for value in values]
+        else:
+            labels = ["" if math.isnan(value) else f"{value:.3f}" for value in values]
         axis.bar_label(bars, labels=labels, padding=2, fontsize=7)
 
     axis.set_title(f"{comparison_name}: {test_set} {metric_label}")
@@ -198,6 +208,8 @@ def create_charts(
             for value_key in (
                 "score",
                 "relative_score",
+                "relative_makespan",
+                "relative_tardiness",
                 "makespan",
                 "tardiness",
                 "computing_time_seconds",

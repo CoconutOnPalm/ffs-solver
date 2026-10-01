@@ -31,7 +31,7 @@ class SolverConfiguration:
 ALGORITHM_OPTIONS = ("bpss", "erd", "edd", "wspt", "wlpt", "rand")
 HEURISTIC_OPTIONS = ("none", "local-search", "tabu-search")
 MAX_ITERATIONS_OPTIONS = (10000,)
-NEIGHBORHOOD_OPTIONS = ("N5", "complete")
+NEIGHBORHOOD_OPTIONS = ("N5", "complete", "adjacent")
 
 BENCHMARK_CONFIGURATIONS = [
     SolverConfiguration(
