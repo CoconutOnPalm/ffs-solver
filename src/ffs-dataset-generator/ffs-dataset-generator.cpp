@@ -93,7 +93,8 @@ void FFSDatasetGenerator::generate_uniform(std::mt19937_64& gen) const
 	std::uniform_int_distribution<uint32_t> job_count_dist(m_options.job_count_range.a, m_options.job_count_range.b);
 	std::uniform_real_distribution<float> p_dist(m_options.processing_time_range.a, m_options.processing_time_range.b);
 	std::uniform_real_distribution<float> s_dist(m_options.setup_time_range.a, m_options.setup_time_range.b);
-	std::negative_binomial_distribution<> release_dist(1, 0.25);
+	std::uniform_real_distribution<float> release_dist(m_options.release_date_range.a, m_options.release_date_range.b);
+	std::uniform_real_distribution<float> due_date_dist{m_options.due_date_range.a, m_options.due_date_range.b};
 	
 	for (size_t k = 0; k < m_options.n_cases; k++) {
 		sl::ProductionLine production_line;
@@ -115,7 +116,7 @@ void FFSDatasetGenerator::generate_uniform(std::mt19937_64& gen) const
 			for (size_t j = 0; j < production_line.stage_count(); j++) {
 				task_buffer.add(p_dist(gen), s_dist(gen), {});
 			}
-			job_buffer.push(std::format("J{}", i), release_dist(gen), 0.f, task_buffer.tasks());
+			job_buffer.push(std::format("J{}", i), release_dist(gen), due_date_dist(gen), task_buffer.tasks());
 		}
 
 		sl::FlexibleFlowShop ffshop(std::move(production_line), std::move(job_buffer));
@@ -131,7 +132,8 @@ void FFSDatasetGenerator::generate_normal(std::mt19937_64& gen) const
 	std::uniform_int_distribution<uint32_t> job_count_dist(m_options.job_count_range.a, m_options.job_count_range.b);
 	std::uniform_real_distribution<float> p_dist_select(m_options.processing_time_range.a, m_options.processing_time_range.b);
 	std::uniform_real_distribution<float> s_dist_select(m_options.setup_time_range.a, m_options.setup_time_range.b);
-	std::negative_binomial_distribution<> release_dist(1, 0.25);
+	std::uniform_real_distribution<float> release_dist(m_options.release_date_range.a, m_options.release_date_range.b);
+	std::uniform_real_distribution<float> due_date_dist{m_options.due_date_range.a, m_options.due_date_range.b};
 
 	constexpr double variance = 2.0;
 	std::normal_distribution stage_size_dist(static_cast<double>(stage_size_dist_select(gen)), variance);
@@ -168,7 +170,7 @@ void FFSDatasetGenerator::generate_normal(std::mt19937_64& gen) const
 				constraint(s, m_options.setup_time_range);
 				task_buffer.add(p, s);
 			}
-			job_buffer.push(std::format("J{}", i), release_dist(gen), 0.f, task_buffer.tasks());
+			job_buffer.push(std::format("J{}", i), release_dist(gen), due_date_dist(gen), task_buffer.tasks());
 		}
 
 		sl::FlexibleFlowShop ffshop(std::move(production_line), std::move(job_buffer));

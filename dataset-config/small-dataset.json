@@ -1,0 +1,35 @@
+{
+  "n-cases": 100,
+  "prod-line": {
+    "min": 1,
+    "max": 20
+  },
+  "stage-size": {
+    "min": 1,
+    "max": 4
+  },
+  "job-count": {
+    "min": 5,
+    "max": 50
+  },
+  "machine-speed": {
+    "min": 1.0,
+    "max": 4.0
+  },
+  "processing-time": {
+    "min": 10.0,
+    "max": 50.0
+  },
+  "setup-time": {
+    "min": 0.0,
+    "max": 5.0
+  },
+  "release-date": {
+    "min": 0.0,
+    "max": 100.0
+  },
+  "due-date": {
+    "min": 100.0,
+    "max": 10000.0
+  }
+}

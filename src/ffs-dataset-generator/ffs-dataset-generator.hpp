@@ -36,6 +36,8 @@ private:
 		Range<float> machine_speed_range {1, 50};
 		Range<float> processing_time_range {0, 100};
 		Range<float> setup_time_range {0, 10};
+		Range<float> release_date_range {0, 200};
+		Range<float> due_date_range {200, 1000};
 		uint64_t rng_seed {0};
 		std::filesystem::path dataset_dir {"ffs-dataset"};
 	};
