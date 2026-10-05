@@ -25,6 +25,7 @@ void FFSSolver::run()
 		{"none", [&](sl::Schedule& s) -> void { /* noop */ }},
 		{"local-search", [&](sl::Schedule& s) -> void { s.local_search(m_neighborhood, m_max_iterations, m_stagnation_tolerance); }},
 		{"tabu-search", [&](sl::Schedule& s) -> void { s.tabu_search(m_neighborhood, m_max_iterations, m_stagnation_tolerance, 7); }},
+		{"simulated-annealing", [&](sl::Schedule& s) -> void { s.simulated_annealing(m_neighborhood, m_max_iterations, m_stagnation_tolerance, 100.0, 0.95); }},
 		// other not supported yet
 	};
 
@@ -134,7 +135,7 @@ sl::FlexibleFlowShop FFSSolver::parse_args(const int argc, const char* const arg
 		.default_value("bpss");
 	parser.add_argument("-m", "--heuristic")
 		.help("heuristic used to improve the initial solution")
-		.choices("none", "local-search", "tabu-search")
+		.choices("none", "local-search", "tabu-search", "simulated-annealing")
 		.default_value("none");
 	parser.add_argument("-i", "--max-iterations")
 		.help("maximum iterations allowed in the heuristic")

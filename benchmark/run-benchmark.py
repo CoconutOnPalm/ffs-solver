@@ -29,7 +29,7 @@ class SolverConfiguration:
 
 
 ALGORITHM_OPTIONS = ("bpss", "erd", "edd", "wspt", "wlpt", "rand")
-HEURISTIC_OPTIONS = ("none", "local-search", "tabu-search")
+HEURISTIC_OPTIONS = ("none", "local-search", "tabu-search", "simulated-annealing")
 MAX_ITERATIONS_OPTIONS = (1000,)
 NEIGHBORHOOD_OPTIONS = ("N5", "adjacent") # no 'complete' neighborhood as 32 GB of RAM is apparently not enough
 
