@@ -78,6 +78,5 @@ ffs-reference-dataset/
 
 # data
 benchmark/*.json
-*.yml
-*.yaml
+benchmark/*.yaml
 *.png

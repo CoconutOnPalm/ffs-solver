@@ -1,0 +1,571 @@
+environment:
+  stage-count: 5
+  job-count: 27
+  stages:
+    - name: S0
+      machines:
+        - name: M0
+          v: 1.5250185
+    - name: S1
+      machines:
+        - name: M0
+          v: 3.9729848
+    - name: S2
+      machines:
+        - name: M0
+          v: 4
+    - name: S3
+      machines:
+        - name: M0
+          v: 3.3830068
+        - name: M1
+          v: 2.8299727
+        - name: M2
+          v: 4
+        - name: M3
+          v: 4
+    - name: S4
+      machines:
+        - name: M0
+          v: 2.0535524
+  jobs:
+    - name: J0
+      release: 33.673237
+      due: 367.594
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 5
+          p: 45.713593
+        - stage-index: 1
+          s: 3.9928105
+          p: 42.355637
+        - stage-index: 2
+          s: 5
+          p: 42.907646
+        - stage-index: 3
+          s: 4.8391805
+          p: 46.457638
+        - stage-index: 4
+          s: 2.874034
+          p: 48.373787
+    - name: J1
+      release: 96.88373
+      due: 939.299
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 3.5980093
+          p: 47.070683
+        - stage-index: 1
+          s: 3.0379784
+          p: 42.31872
+        - stage-index: 2
+          s: 3.9397385
+          p: 47.231346
+        - stage-index: 3
+          s: 5
+          p: 41.59918
+        - stage-index: 4
+          s: 5
+          p: 45.811256
+    - name: J2
+      release: 145.9308
+      due: 237.35947
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 2.5901015
+          p: 48.329376
+        - stage-index: 1
+          s: 0.8792578
+          p: 46.665028
+        - stage-index: 2
+          s: 5
+          p: 43.606148
+        - stage-index: 3
+          s: 5
+          p: 45.544743
+        - stage-index: 4
+          s: 2.395387
+          p: 44.953842
+    - name: J3
+      release: 167.66278
+      due: 358.22388
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 3.1909816
+          p: 46.89501
+        - stage-index: 1
+          s: 5
+          p: 48.194736
+        - stage-index: 2
+          s: 5
+          p: 44.45389
+        - stage-index: 3
+          s: 5
+          p: 47.08071
+        - stage-index: 4
+          s: 4.436916
+          p: 45.37026
+    - name: J4
+      release: 45.12599
+      due: 207.1282
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 5
+          p: 44.69883
+        - stage-index: 1
+          s: 1.4843867
+          p: 47.395264
+        - stage-index: 2
+          s: 2.0781674
+          p: 48.033875
+        - stage-index: 3
+          s: 5
+          p: 42.99783
+        - stage-index: 4
+          s: 1.210074
+          p: 43.95002
+    - name: J5
+      release: 158.37526
+      due: 962.9461
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 5
+          p: 45.8986
+        - stage-index: 1
+          s: 1.6642182
+          p: 48.56937
+        - stage-index: 2
+          s: 5
+          p: 46.914673
+        - stage-index: 3
+          s: 2.9977756
+          p: 45.32252
+        - stage-index: 4
+          s: 5
+          p: 47.387882
+    - name: J6
+      release: 86.769455
+      due: 334.29895
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 3.3548315
+          p: 42.660786
+        - stage-index: 1
+          s: 1.3875688
+          p: 46.994057
+        - stage-index: 2
+          s: 2.36186
+          p: 43.764908
+        - stage-index: 3
+          s: 3.4544141
+          p: 47.519268
+        - stage-index: 4
+          s: 5
+          p: 44.36567
+    - name: J7
+      release: 58.001293
+      due: 970.9295
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 1.8844246
+          p: 44.60059
+        - stage-index: 1
+          s: 2.925891
+          p: 47.71076
+        - stage-index: 2
+          s: 5
+          p: 47.117393
+        - stage-index: 3
+          s: 5
+          p: 46.085033
+        - stage-index: 4
+          s: 5
+          p: 43.579384
+    - name: J8
+      release: 40.67854
+      due: 401.21158
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 3.1442442
+          p: 43.805832
+        - stage-index: 1
+          s: 5
+          p: 42.63716
+        - stage-index: 2
+          s: 4.9113526
+          p: 40.312183
+        - stage-index: 3
+          s: 4.774459
+          p: 43.423786
+        - stage-index: 4
+          s: 3.214155
+          p: 41.31616
+    - name: J9
+      release: 177.7308
+      due: 701.2833
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 3.165152
+          p: 46.001244
+        - stage-index: 1
+          s: 4.4692173
+          p: 44.883995
+        - stage-index: 2
+          s: 4.3405347
+          p: 45.153584
+        - stage-index: 3
+          s: 3.84015
+          p: 44.3884
+        - stage-index: 4
+          s: 0.2646453
+          p: 42.683357
+    - name: J10
+      release: 39.996147
+      due: 583.1908
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 2.5463226
+          p: 45.41812
+        - stage-index: 1
+          s: 1.9998121
+          p: 45.41576
+        - stage-index: 2
+          s: 2.8240116
+          p: 42.17544
+        - stage-index: 3
+          s: 5
+          p: 47.414173
+        - stage-index: 4
+          s: 4.3445773
+          p: 43.40076
+    - name: J11
+      release: 184.37767
+      due: 407.28925
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 5
+          p: 46.15219
+        - stage-index: 1
+          s: 3.3549461
+          p: 47.428566
+        - stage-index: 2
+          s: 4.144304
+          p: 45.182957
+        - stage-index: 3
+          s: 2.2667704
+          p: 43.996735
+        - stage-index: 4
+          s: 5
+          p: 44.25397
+    - name: J12
+      release: 91.089005
+      due: 644.78845
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 5
+          p: 44.4377
+        - stage-index: 1
+          s: 3.8247743
+          p: 48.795547
+        - stage-index: 2
+          s: 5
+          p: 47.670803
+        - stage-index: 3
+          s: 5
+          p: 45.75076
+        - stage-index: 4
+          s: 3.9776316
+          p: 45.793472
+    - name: J13
+      release: 166.81316
+      due: 659.3127
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 4.87243
+          p: 48.02318
+        - stage-index: 1
+          s: 4.0568633
+          p: 46.95721
+        - stage-index: 2
+          s: 5
+          p: 46.888683
+        - stage-index: 3
+          s: 5
+          p: 46.06164
+        - stage-index: 4
+          s: 2.0776489
+          p: 44.2472
+    - name: J14
+      release: 118.69061
+      due: 755.09717
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 4.1789746
+          p: 44.295204
+        - stage-index: 1
+          s: 2.8631382
+          p: 47.929028
+        - stage-index: 2
+          s: 5
+          p: 47.535168
+        - stage-index: 3
+          s: 2.24469
+          p: 44.829086
+        - stage-index: 4
+          s: 5
+          p: 44.43963
+    - name: J15
+      release: 167.50175
+      due: 748.4133
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 3.9426296
+          p: 43.117428
+        - stage-index: 1
+          s: 4.3906627
+          p: 44.536892
+        - stage-index: 2
+          s: 1.4438108
+          p: 46.856422
+        - stage-index: 3
+          s: 5
+          p: 43.584496
+        - stage-index: 4
+          s: 5
+          p: 47.033333
+    - name: J16
+      release: 41.531776
+      due: 923.51276
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 3.4620469
+          p: 46.380264
+        - stage-index: 1
+          s: 4.690899
+          p: 47.601776
+        - stage-index: 2
+          s: 3.39074
+          p: 46.390427
+        - stage-index: 3
+          s: 2.2103066
+          p: 48.031017
+        - stage-index: 4
+          s: 2.1461499
+          p: 45.26807
+    - name: J17
+      release: 126.04128
+      due: 256.495
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 4.092253
+          p: 44.63678
+        - stage-index: 1
+          s: 2.6040344
+          p: 46.21896
+        - stage-index: 2
+          s: 3.7364054
+          p: 44.002434
+        - stage-index: 3
+          s: 5
+          p: 43.98336
+        - stage-index: 4
+          s: 4.6834893
+          p: 47.20318
+    - name: J18
+      release: 145.02061
+      due: 840.33264
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 5
+          p: 44.05786
+        - stage-index: 1
+          s: 4.9360027
+          p: 47.471336
+        - stage-index: 2
+          s: 5
+          p: 47.33977
+        - stage-index: 3
+          s: 3.2379038
+          p: 46.044163
+        - stage-index: 4
+          s: 4.6601253
+          p: 43.82403
+    - name: J19
+      release: 134.66827
+      due: 998.1612
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 5
+          p: 41.9826
+        - stage-index: 1
+          s: 4.397188
+          p: 40.620964
+        - stage-index: 2
+          s: 2.3079863
+          p: 44.69243
+        - stage-index: 3
+          s: 4.528693
+          p: 45.47999
+        - stage-index: 4
+          s: 4.124616
+          p: 42.488647
+    - name: J20
+      release: 60.662712
+      due: 698.29004
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 3.8220003
+          p: 43.192738
+        - stage-index: 1
+          s: 4.513929
+          p: 48.40636
+        - stage-index: 2
+          s: 3.7981586
+          p: 48.43729
+        - stage-index: 3
+          s: 5
+          p: 49.20604
+        - stage-index: 4
+          s: 2.8676684
+          p: 44.65087
+    - name: J21
+      release: 1.6136117
+      due: 905.0613
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 5
+          p: 45.652214
+        - stage-index: 1
+          s: 4.4533515
+          p: 45.659096
+        - stage-index: 2
+          s: 3.9113455
+          p: 45.69064
+        - stage-index: 3
+          s: 5
+          p: 47.486427
+        - stage-index: 4
+          s: 1.7159402
+          p: 43.08929
+    - name: J22
+      release: 39.390934
+      due: 601.7457
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 3.758773
+          p: 45.026142
+        - stage-index: 1
+          s: 5
+          p: 48.009262
+        - stage-index: 2
+          s: 5
+          p: 43.38248
+        - stage-index: 3
+          s: 3.615116
+          p: 43.56253
+        - stage-index: 4
+          s: 5
+          p: 46.54813
+    - name: J23
+      release: 4.109763
+      due: 524.0748
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 3.8414364
+          p: 45.12943
+        - stage-index: 1
+          s: 4.1132135
+          p: 40.51203
+        - stage-index: 2
+          s: 5
+          p: 45.110935
+        - stage-index: 3
+          s: 5
+          p: 40.495922
+        - stage-index: 4
+          s: 2.8251965
+          p: 47.380344
+    - name: J24
+      release: 84.930504
+      due: 255.3271
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 4.689777
+          p: 45.52123
+        - stage-index: 1
+          s: 3.3847666
+          p: 42.854874
+        - stage-index: 2
+          s: 5
+          p: 47.367565
+        - stage-index: 3
+          s: 5
+          p: 46.342392
+        - stage-index: 4
+          s: 3.735746
+          p: 48.362816
+    - name: J25
+      release: 129.64111
+      due: 287.2676
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 5
+          p: 44.93062
+        - stage-index: 1
+          s: 5
+          p: 44.56071
+        - stage-index: 2
+          s: 5
+          p: 45.704338
+        - stage-index: 3
+          s: 2.1547272
+          p: 42.42104
+        - stage-index: 4
+          s: 3.3034475
+          p: 42.32255
+    - name: J26
+      release: 113.83344
+      due: 714.7925
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 5
+          p: 45.365555
+        - stage-index: 1
+          s: 5
+          p: 47.443928
+        - stage-index: 2
+          s: 5
+          p: 46.0815
+        - stage-index: 3
+          s: 1.2231743
+          p: 45.32523
+        - stage-index: 4
+          s: 5
+          p: 45.218742

@@ -1,0 +1,101 @@
+environment:
+  stage-count: 3
+  job-count: 6
+  stages:
+    - name: S0
+      machines:
+        - name: M0
+          v: 2.0627995
+    - name: S1
+      machines:
+        - name: M0
+          v: 4
+    - name: S2
+      machines:
+        - name: M0
+          v: 3.3749378
+  jobs:
+    - name: J0
+      release: 1
+      due: 0
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 5
+          p: 26.395147
+        - stage-index: 1
+          s: 2.3345957
+          p: 26.218433
+        - stage-index: 2
+          s: 4.9882174
+          p: 24.469658
+    - name: J1
+      release: 0
+      due: 0
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 4.9524407
+          p: 26.199986
+        - stage-index: 1
+          s: 1.1504858
+          p: 25.28847
+        - stage-index: 2
+          s: 5
+          p: 26.004879
+    - name: J2
+      release: 0
+      due: 0
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 3.1749928
+          p: 29.514158
+        - stage-index: 1
+          s: 2.313869
+          p: 24.166222
+        - stage-index: 2
+          s: 3.7430584
+          p: 25.91793
+    - name: J3
+      release: 1
+      due: 0
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 3.843675
+          p: 24.596308
+        - stage-index: 1
+          s: 2.034544
+          p: 26.12582
+        - stage-index: 2
+          s: 5
+          p: 25.865005
+    - name: J4
+      release: 4
+      due: 0
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 5
+          p: 24.066671
+        - stage-index: 1
+          s: 3.4825194
+          p: 19.556396
+        - stage-index: 2
+          s: 5
+          p: 27.238518
+    - name: J5
+      release: 1
+      due: 0
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 4.6539674
+          p: 25.506865
+        - stage-index: 1
+          s: 2.1931367
+          p: 27.211472
+        - stage-index: 2
+          s: 0.9092079
+          p: 22.460829

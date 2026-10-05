@@ -1,0 +1,197 @@
+environment:
+  stage-count: 2
+  job-count: 16
+  stages:
+    - name: S0
+      machines:
+        - name: M0
+          v: 1
+        - name: M1
+          v: 1
+        - name: M2
+          v: 1
+        - name: M3
+          v: 1
+    - name: S1
+      machines:
+        - name: M0
+          v: 3.9497995
+        - name: M1
+          v: 4
+  jobs:
+    - name: J0
+      release: 2.0724244
+      due: 205.17537
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 2.6074128
+          p: 48.773827
+        - stage-index: 1
+          s: 2.7854238
+          p: 44.82391
+    - name: J1
+      release: 85.6952
+      due: 282.0988
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 4.019889
+          p: 43.869724
+        - stage-index: 1
+          s: 5
+          p: 44.82128
+    - name: J2
+      release: 186.9326
+      due: 832.33075
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 5
+          p: 44.506588
+        - stage-index: 1
+          s: 0.40910748
+          p: 45.57089
+    - name: J3
+      release: 29.582914
+      due: 974.29193
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 1.1155579
+          p: 45.520157
+        - stage-index: 1
+          s: 4.1837606
+          p: 46.26877
+    - name: J4
+      release: 45.391228
+      due: 861.2982
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 5
+          p: 44.08222
+        - stage-index: 1
+          s: 5
+          p: 41.8892
+    - name: J5
+      release: 179.47832
+      due: 370.84604
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 4.3308287
+          p: 47.889572
+        - stage-index: 1
+          s: 2.9559581
+          p: 47.76969
+    - name: J6
+      release: 141.62393
+      due: 273.07227
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 5
+          p: 45.214306
+        - stage-index: 1
+          s: 3.0031881
+          p: 43.850906
+    - name: J7
+      release: 40.71808
+      due: 243.83029
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 5
+          p: 46.332897
+        - stage-index: 1
+          s: 4.4160957
+          p: 42.548676
+    - name: J8
+      release: 109.47891
+      due: 864.26685
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 3.99614
+          p: 47.176468
+        - stage-index: 1
+          s: 4.071548
+          p: 45.545723
+    - name: J9
+      release: 197.61429
+      due: 880.6067
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 5
+          p: 49.944717
+        - stage-index: 1
+          s: 3.1601858
+          p: 42.518887
+    - name: J10
+      release: 52.96449
+      due: 434.32916
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 5
+          p: 42.77975
+        - stage-index: 1
+          s: 4.423202
+          p: 43.781544
+    - name: J11
+      release: 164.5988
+      due: 383.30685
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 5
+          p: 45.835396
+        - stage-index: 1
+          s: 2.476919
+          p: 44.10168
+    - name: J12
+      release: 66.54009
+      due: 679.1925
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 4.2839737
+          p: 44.978302
+        - stage-index: 1
+          s: 5
+          p: 45.497234
+    - name: J13
+      release: 30.391077
+      due: 458.64175
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 4.0458264
+          p: 41.807262
+        - stage-index: 1
+          s: 5
+          p: 44.00728
+    - name: J14
+      release: 46.254852
+      due: 660.7071
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 4.234811
+          p: 41.669224
+        - stage-index: 1
+          s: 1.8607371
+          p: 43.879066
+    - name: J15
+      release: 98.38501
+      due: 319.24982
+      weight: 1
+      tasks:
+        - stage-index: 0
+          s: 2.3454294
+          p: 45.96598
+        - stage-index: 1
+          s: 5
+          p: 46.11229
