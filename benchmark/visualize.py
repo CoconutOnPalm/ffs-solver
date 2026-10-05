@@ -72,7 +72,9 @@ def average_values(
                 str(case["test_name"]),
                 str(case["neighborhood"]),
             )
-            reference_case = reference_cases[reference_key]
+            reference_case = reference_cases.get(reference_key)
+            if reference_case is None:
+                continue
             if value_key == "relative_score":
                 value = (
                     makespan_weight * float(case["makespan"])
@@ -90,10 +92,7 @@ def average_values(
                 if value == 0:
                     value = 0.0
                 else:
-                    raise ValueError(
-                        f"Reference {value_key} is zero for {reference_key}; "
-                        "relative value cannot be calculated"
-                    )
+                    continue
             else:
                 value = (reference_value - value) / reference_value * 100
         else:

@@ -139,6 +139,9 @@ sl::FlexibleFlowShop FFSSolver::parse_args(const int argc, const char* const arg
 	parser.add_argument("-i", "--max-iterations")
 		.help("maximum iterations allowed in the heuristic")
 		.default_value("10000");
+	parser.add_argument("-s", "--stagnation")
+		.help("maximum # of non-improved rounds")
+		.default_value("10");
 	parser.add_argument("-n", "--neighborhood")
 		.help("neighborhood type")
 		.choices("complete", "N5", "adjacent")
@@ -160,6 +163,7 @@ sl::FlexibleFlowShop FFSSolver::parse_args(const int argc, const char* const arg
 	m_initial_algorithm = parser.get("--algorithm");
 	m_improvement_heuristic = parser.get("--heuristic");
 	m_max_iterations = std::stoull(parser.get("--max-iterations"));
+	m_stagnation_tolerance = std::stoull(parser.get("--stagnation"));
 	const std::string n_string = parser.get("neighborhood");
 	const auto n_it = neighborhood_str_map.find(n_string);
 	if (n_it == neighborhood_str_map.end()) {

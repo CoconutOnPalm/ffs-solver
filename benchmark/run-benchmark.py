@@ -30,8 +30,8 @@ class SolverConfiguration:
 
 ALGORITHM_OPTIONS = ("bpss", "erd", "edd", "wspt", "wlpt", "rand")
 HEURISTIC_OPTIONS = ("none", "local-search", "tabu-search")
-MAX_ITERATIONS_OPTIONS = (10000,)
-NEIGHBORHOOD_OPTIONS = ("N5", "complete", "adjacent")
+MAX_ITERATIONS_OPTIONS = (1000,)
+NEIGHBORHOOD_OPTIONS = ("N5", "adjacent") # no 'complete' neighborhood as 32 GB of RAM is apparently not enough
 
 BENCHMARK_CONFIGURATIONS = [
     SolverConfiguration(
@@ -131,6 +131,11 @@ def run_case(
             str(schedule_output),
             "--verbose",
         ]
+        if configuration.neighborhood == "complete":
+            command[command.index("-o"):command.index("-o")] = [
+                "--stagnation",
+                "1",
+            ]
         started = perf_counter()
         completed = subprocess.run(command, capture_output=True, text=True, check=False)
         computing_time_seconds = perf_counter() - started

@@ -12,7 +12,7 @@ private:
 	std::string m_initial_algorithm {"bpss"};
 	std::string m_improvement_heuristic {"local-search"};
 	size_t m_max_iterations {10'000};
-	size_t m_stagnation_tolerance {20};
+	size_t m_stagnation_tolerance {10};
 	sl::Neighborhood m_neighborhood {sl::Neighborhood::N5};
 	bool m_verbose_output;
 
