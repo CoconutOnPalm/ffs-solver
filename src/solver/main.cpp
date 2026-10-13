@@ -1,9 +1,17 @@
 #include <schedulib/schedulib.hpp>
 
+#include "arg-parser.hpp"
 #include "ffs-solver.hpp"
 
 int main(const int argc, const char* const argv[])
 {
-	FFSSolver solver(argc, argv);
+	ArgParser parser;
+	try {
+		parser.parse(argc, argv);
+	} catch (const std::exception& e) {
+		FFS_ERROR("{}", e.what());
+		return 1;
+	}
+	FFSSolver solver(std::move(parser.options()));
 	solver.run();
 }

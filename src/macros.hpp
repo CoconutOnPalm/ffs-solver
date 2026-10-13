@@ -15,6 +15,10 @@
 #define FFS_FATAL(exit_code, msg, ...) 	::_internal::GlobalLogger::fatal(exit_code, msg, ## __VA_ARGS__)
 // Logs internal error message - aborts
 #define FFS_INTERNAL_ERROR(msg, ...) ::_internal::GlobalLogger::internal_error(__FILE__, __LINE__, msg, ## __VA_ARGS__)
+// Set log level
+#define FFS_LOG_LEVEL(level) do { \
+		::_internal::GlobalLogger::set_level(level); \
+	} while (false)
 
 // TODO: remove after full g++-16 support for the latest Ubuntu LTS
 #ifdef __cpp_lib_debugging
