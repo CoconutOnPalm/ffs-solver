@@ -2,6 +2,34 @@
 
 #include <argparse/argparse.hpp>
 #include <schedulib/serialize/extension-mapper.hpp>
+#include <ranges>
+
+template <class AlgT> 
+concept Describable = requires {
+	{ AlgT::description() } -> std::same_as<std::string_view>;
+};
+
+template <class... AlgT> requires (Describable<AlgT> && ...)
+static std::string join_descriptions() {
+	return std::array<std::string_view, sizeof...(AlgT)>{AlgT::description()...} 
+		| std::views::join_with('\n')
+		| std::ranges::to<std::string>();
+}
+
+// easier to pinpoint the invalid class
+static_assert(Describable<BPSS>);
+static_assert(Describable<RandomOrder>);
+static_assert(Describable<ERD>);
+static_assert(Describable<EDD>);
+static_assert(Describable<WSPT>);
+static_assert(Describable<WLPT>);
+
+static_assert(Describable<NoImprovement>);
+static_assert(Describable<LocalSearch>);
+static_assert(Describable<TabuSearch>);
+static_assert(Describable<SimulatedAnnealing>);
+
+
 
 const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 {
@@ -17,19 +45,26 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 		.help("JSON file containing the final benchmark metrics");
 		
 	parser.add_argument("-d", "--dispatch")
-		.help("algorithm used for getting the initial solution")
-		.choices("bpss", "erd", "edd", "wspt", "wlpt", "rand")
+		.help(std::format("algorithm used for getting the initial solution\n{}\n", 
+			join_descriptions<BPSS, RandomOrder, ERD, EDD, WSPT, WLPT>()))
+		// .choices("bpss", "erd", "edd", "wspt", "wlpt", "rand")
 		.default_value("bpss")
 		.nargs(argparse::nargs_pattern::at_least_one);
 
 	parser.add_argument("-i", "--improve")
-		.help("heuristic improving the initial solution")
-		.choices("none", "local-search", "tabu-search", "sim-annealing")
+		.help(std::format("heuristic improving the initial solution\n{}\n", 
+			join_descriptions<NoImprovement, LocalSearch, TabuSearch, SimulatedAnnealing>()))
+		// .choices("none", "local-search", "tabu-search", "sim-annealing")
 		.default_value("none")
 		.nargs(argparse::nargs_pattern::at_least_one);
 
 	parser.add_argument("-V", "--verbose")
-		.help("prints verbose output: \"<makespan> <tardiness>\"")
+		.help("verbose stdout output: <initial  Cmax> <initial  T>\n"
+			  "                       <improved Cmax> <improved T>")
+		.flag();
+
+	parser.add_argument("-q", "--quiet")
+		.help("don't print to stdout")
 		.flag();
 
 	parser.parse_args(argc, argv);

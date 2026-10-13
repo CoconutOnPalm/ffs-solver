@@ -16,5 +16,10 @@ public:
 	FFSSolver(ProgramOptions&& options);
 	~FFSSolver() = default;
 	
-	void run();
+	int run();
+
+private:
+
+	sl::Schedule run_dispatch(const sl::FlexibleFlowShop& solver);
+	void run_improvement(sl::Schedule& schedule);
 };

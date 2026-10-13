@@ -17,7 +17,7 @@ private:
 	};
 
 	const inline static std::map<std::string, std::function<std::unique_ptr<HeuristicBase>(const std::span<const std::string>)>> heuristic_map = {
-		{ "none", [](const std::span<const std::string> args) { return nullptr; } },
+		{ "none", [](const std::span<const std::string> args) { return std::make_unique<NoImprovement>(args); } },
 		{ "local-search", [](const std::span<const std::string> args) { return std::make_unique<LocalSearch>(args); } },
 		{ "tabu-search", [](const std::span<const std::string> args) { return std::make_unique<TabuSearch>(args); } },
 		{ "sim-annealing",  [](const std::span<const std::string> args) { return std::make_unique<SimulatedAnnealing>(args); } },
@@ -29,6 +29,7 @@ private:
 	std::unique_ptr<DispatchBase> m_dispatch_rule;
 	std::unique_ptr<HeuristicBase> m_improvement_heuristic;
 	bool m_verbose{false};
+	bool m_quiet{false};
 
 public:
 
@@ -54,4 +55,7 @@ public:
 
 	void verbose(const bool flag) { m_verbose = flag; }
 	bool verbose() const { return m_verbose; }
+
+	void quiet(const bool flag) { m_quiet = flag; }
+	bool quiet() const { return m_quiet; }
 };

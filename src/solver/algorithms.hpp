@@ -2,7 +2,7 @@
 
 #include <schedulib/schedulib.hpp>
 
-#include "utils.hpp"
+#include "../utils.hpp"
 
 class DispatchBase {
 private:
@@ -13,58 +13,46 @@ public:
 	DispatchBase(const std::string_view name) : m_name(name) {};
 	virtual ~DispatchBase() = default;
 
-	virtual sl::Schedule dispatch() const = 0;
+	virtual sl::Schedule dispatch(const sl::FlexibleFlowShop& solver) const = 0;
 	// only count additional arguments that must be provide via args
 	constexpr virtual size_t argc() const { return 0; }
 	const std::string& name() const { return m_name; }
-	const std::string& param_string() const { m_param_string; }
-};
-
-class SimpleDispatch : public DispatchBase {
-	std::function<sl::Schedule()> m_func;
-public:
-	SimpleDispatch(const std::string_view name, const std::function<sl::Schedule()> func) 
-		: DispatchBase(name)
-		, m_func(func) 
-	{}
-	virtual ~SimpleDispatch() = default;
-	virtual sl::Schedule dispatch() const override {
-		return m_func();
-	}
+	const std::string& param_string() const { return m_param_string; }
 };
 
 class BPSS : public DispatchBase {
-	double K1{}, K2{};
-	std::function<sl::Schedule(const double, const double)> m_func;
+	double m_safety_factor{};
+	double K1{};
 public:
 	// args: double K1, double K2
-	BPSS(const std::function<sl::Schedule(const double, const double)> func, const std::span<const std::string> args) 
+	BPSS(const std::span<const std::string> args) 
 		: DispatchBase("bpss")
-		, m_func(func)
 	{
 		if (args.size() != argc()) {
 			throw std::runtime_error(std::format("bpss: invalid number of arguments. Required {}, got {}", argc(), args.size()));
 		}
-		K1 = from_string<double>(args[0]);
-		K2 = from_string<double>(args[1]);
-		m_param_string = std::format("K1={}, K2={}", K1, K2);
+		m_safety_factor = from_string<double>(args[0]);
+		K1 = from_string<double>(args[1]);
+		m_param_string = std::format("sf={}, K1={}", m_safety_factor, K1);
 	}
 	virtual ~BPSS() = default;
-	virtual sl::Schedule dispatch() const override {
-		return m_func(K1, K2);
+	virtual sl::Schedule dispatch(const sl::FlexibleFlowShop& solver) const override {
+		return solver.bpss(m_safety_factor, K1);
 	}
 	constexpr virtual size_t argc() const { return 2; }
+
+	constexpr static std::string_view description() {
+		return "bpss safety-factor K1    // the BPSS algorithm";
+	}
 };
 
 
 class RandomOrder : public DispatchBase {
 	uint64_t m_seed{0};
-	std::function<sl::Schedule(std::mt19937_64&&)> m_func;
 public:
 	// args: [uint64_t seed]
-	RandomOrder(const std::function<sl::Schedule(std::mt19937_64&&)> func, const std::span<const std::string> args)
+	RandomOrder(const std::span<const std::string> args)
 		: DispatchBase("rand")
-		, m_func(func) 
 	{
 		if (!args.empty() && args.size() != argc()) {
 			throw std::runtime_error(std::format("rand: invalid number of arguments. Required {}, got {}", argc(), args.size()));
@@ -73,32 +61,64 @@ public:
 		m_param_string = std::format("{}", m_seed);
 	}
 	virtual ~RandomOrder() = default;
-	virtual sl::Schedule dispatch() const override {
-		std::mt19937_64 m_rng{m_seed};
-		return m_func(std::move(m_rng));
+	virtual sl::Schedule dispatch(const sl::FlexibleFlowShop& solver) const override {
+		std::mt19937_64 rng{m_seed};
+		return solver.random(std::move(rng));
 	}
 	constexpr virtual size_t argc() const override { return 1; }
+
+	constexpr static std::string_view description() {
+		return "rand [seed]              // random order";
+	}
 };
 
-class ERD : public SimpleDispatch {
+class ERD : public DispatchBase {
 public:
-	ERD(const std::function<sl::Schedule()> func, const std::span<const std::string> _ = {})
-		: SimpleDispatch("erd", func) {}
+	ERD(const std::span<const std::string> _ = {})
+		: DispatchBase("erd") {}
+	virtual sl::Schedule dispatch(const sl::FlexibleFlowShop& solver) const override {
+		return solver.erd();
+	}
+
+	constexpr static std::string_view description() {
+		return "erd                      // earliest release date first";
+	}
 };
-class EDD : public SimpleDispatch {
+class EDD : public DispatchBase {
 public:
-	EDD(const std::function<sl::Schedule()> func, const std::span<const std::string> _ = {})
-		: SimpleDispatch("edd", func) {}
+	EDD(const std::span<const std::string> _ = {})
+		: DispatchBase("edd") {}
+	virtual sl::Schedule dispatch(const sl::FlexibleFlowShop& solver) const override {
+		return solver.edd();
+	}
+
+	constexpr static std::string_view description() {
+		return "edd                      // earliest due date first";
+	}
 };
-class WSPT : public SimpleDispatch {
+class WSPT : public DispatchBase {
 public:
-	WSPT(const std::function<sl::Schedule()> func, const std::span<const std::string> _ = {})
-		: SimpleDispatch("wspt", func) {}
+	WSPT(const std::span<const std::string> _ = {})
+		: DispatchBase("wspt") {}
+	virtual sl::Schedule dispatch(const sl::FlexibleFlowShop& solver) const override {
+		return solver.wspt();
+	}
+
+	constexpr static std::string_view description() {
+		return "wspt                     // weighted shortest processing time";
+	}
 };
-class WLPT : public SimpleDispatch {
+class WLPT : public DispatchBase {
 public:
-	WLPT(const std::function<sl::Schedule()> func, const std::span<const std::string> _ = {})
-		: SimpleDispatch("wlpt", func) {}
+	WLPT(const std::span<const std::string> _ = {})
+		: DispatchBase("wlpt") {}
+	virtual sl::Schedule dispatch(const sl::FlexibleFlowShop& solver) const override {
+		return solver.wlpt();
+	}
+
+	constexpr static std::string_view description() {
+		return "wlpt                     // weighted longest processing time";
+	}
 };
 
 
@@ -120,13 +140,13 @@ public:
 	HeuristicBase() = default;
 	virtual ~HeuristicBase() = default;
 
-	virtual sl::Schedule improve() const = 0;
+	virtual void improve(sl::Schedule& schedule) const = 0;
 	// only count additional arguments that must be provide via args
 	constexpr virtual size_t argc() const { return 0; }
 	constexpr virtual size_t opt_argc() const { return 0; }
 
 	const std::string& name() const { return m_name; }
-	const std::string& param_string() const { m_param_string; }
+	const std::string& param_string() const { return m_param_string; }
 
 protected:
 	sl::Neighborhood get_neighborhood(const std::string& n) {
@@ -138,19 +158,30 @@ protected:
 	}
 };
 
-using LocalSearchFunc = std::function<sl::Schedule&(const sl::Neighborhood, const size_t, const size_t, const double, const double)>;
+class NoImprovement : public HeuristicBase {
+public:
+	NoImprovement(const std::span<const std::string>) {};
+	virtual ~NoImprovement() = default;
+	virtual void improve(sl::Schedule& schedule) const override {
+		// noop
+	}
+	constexpr virtual size_t argc() const override { return 0; }
+	constexpr virtual size_t opt_argc() const override { return 0; }
+
+	constexpr static std::string_view description() {
+		return "none";
+	}
+};
+
 class LocalSearch : public HeuristicBase {
 	sl::Neighborhood m_neighborhood;
 	size_t m_max_iterations;
 	size_t m_stagnation_tolerance;
 	double m_tardiness_weight{0.5};
 	double m_makespan_weight{0.5};
-	const LocalSearchFunc m_func;
 public:
 	// args: neighborhood, max iterations, stagnation tolerance, [tardiness w], [makespan w]
-	LocalSearch(const LocalSearchFunc func, const std::span<const std::string> args)
-		: m_func(func)
-	{
+	LocalSearch(const std::span<const std::string> args) {
 		if (args.size() < argc() || args.size() > argc() + opt_argc()) {	
 			throw std::runtime_error(std::format("local search: invalid number of arguments. Required {}, got {}", argc(), args.size()));
 		}
@@ -166,14 +197,17 @@ public:
 		m_param_string = std::format("neighborhood={}, max iterations={}, stagnation tolerance={}, TW={}, CW={}", m_neighborhood, m_max_iterations, m_stagnation_tolerance, m_tardiness_weight, m_makespan_weight);
 	}
 	virtual ~LocalSearch() = default;
-	virtual sl::Schedule improve() const override {
-		return m_func(m_neighborhood, m_max_iterations, m_stagnation_tolerance, m_tardiness_weight, m_makespan_weight);
+	virtual void improve(sl::Schedule& schedule) const override {
+		schedule.local_search(m_neighborhood, m_max_iterations, m_stagnation_tolerance, m_tardiness_weight, m_makespan_weight);
 	}
 	constexpr virtual size_t argc() const override { return 3; }
 	constexpr virtual size_t opt_argc() const override { return 2; }
+
+	constexpr static std::string_view description() {
+		return "local-search neighborhood max-iterations stagnation-tolerance [tardiness weight] [makespan weight]";
+	}
 };
 
-using TabuSearchFunc = std::function<sl::Schedule&(const sl::Neighborhood, const size_t, const size_t, const size_t, const double, const double)>;
 class TabuSearch : public HeuristicBase {
 	sl::Neighborhood m_neighborhood;
 	size_t m_max_iterations;
@@ -181,12 +215,9 @@ class TabuSearch : public HeuristicBase {
 	size_t m_tabu_size;
 	double m_tardiness_weight{0.5};
 	double m_makespan_weight{0.5};
-	const TabuSearchFunc m_func;
 public:
 	// args: neighborhood, max iterations, stagnation tolerance, tabu size, [tardiness w], [makespan w]
-	TabuSearch(const TabuSearchFunc func, const std::span<const std::string> args)
-		: m_func(func)
-	{
+	TabuSearch(const std::span<const std::string> args) {
 		if (args.size() < argc() || args.size() > argc() + opt_argc()) {	
 			throw std::runtime_error(std::format("tabu search: invalid number of arguments. Required {}, got {}", argc(), args.size()));
 		}
@@ -203,14 +234,17 @@ public:
 		m_param_string = std::format("neighborhood={}, max iterations={}, stagnation tolerance={}, tabu size={}, TW={}, CW={}", m_neighborhood, m_max_iterations, m_stagnation_tolerance, m_tabu_size, m_tardiness_weight, m_makespan_weight);
 	}
 	virtual ~TabuSearch() = default;
-	virtual sl::Schedule improve() const override {
-		return m_func(m_neighborhood, m_max_iterations, m_stagnation_tolerance, m_tabu_size, m_tardiness_weight, m_makespan_weight);
+	virtual void improve(sl::Schedule& schedule) const override {
+		schedule.tabu_search(m_neighborhood, m_max_iterations, m_stagnation_tolerance, m_tabu_size, m_tardiness_weight, m_makespan_weight);
 	}
 	constexpr virtual size_t argc() const override { return 4; }
 	constexpr virtual size_t opt_argc() const override { return 2; }
+
+	constexpr static std::string_view description() {
+		return "tabu-search neighborhood max-iterations stagnation-tolerance tabu-size [tardiness weight] [makespan weight]";
+	}
 };
 
-using SimulatedAnnealingFunc = std::function<sl::Schedule&(const sl::Neighborhood, const size_t, const size_t, const double, const double, const uint64_t, const double, const double)>;
 class SimulatedAnnealing : public HeuristicBase {
 	sl::Neighborhood m_neighborhood;
 	size_t m_max_iterations;
@@ -220,12 +254,9 @@ class SimulatedAnnealing : public HeuristicBase {
 	uint64_t m_rng_seed{0};
 	double m_tardiness_weight{0.5};
 	double m_makespan_weight{0.5};
-	const SimulatedAnnealingFunc m_func;
 public:
 	// args: neighborhood, max iterations, stagnation tolerance, initial temperature, cooling coefficient, [rng seed], [tardiness w], [makespan w]
-	SimulatedAnnealing(const SimulatedAnnealingFunc func, const std::span<const std::string> args)
-		: m_func(func)
-	{
+	SimulatedAnnealing(const std::span<const std::string> args) {
 		if (args.size() < argc() || args.size() > argc() + opt_argc()) {	
 			throw std::runtime_error(std::format("simulated annealing: invalid number of arguments. Required {}, got {}", argc(), args.size()));
 		}
@@ -246,9 +277,13 @@ public:
 		m_param_string = std::format("neighborhood={}, max iterations={}, stagnation tolerance={}, T={}, cooling={}, seed={}, TW={}, CW={}", m_neighborhood, m_max_iterations, m_stagnation_tolerance, m_initial_temperature, m_cooling_coefficient, m_rng_seed, m_tardiness_weight, m_makespan_weight);
 	}
 	virtual ~SimulatedAnnealing() = default;
-	virtual sl::Schedule improve() const override {
-		return m_func(m_neighborhood, m_max_iterations, m_stagnation_tolerance, m_initial_temperature, m_cooling_coefficient, m_rng_seed, m_tardiness_weight, m_makespan_weight);
+	virtual void improve(sl::Schedule& schedule) const override {
+		schedule.simulated_annealing(m_neighborhood, m_max_iterations, m_stagnation_tolerance, m_initial_temperature, m_cooling_coefficient, m_rng_seed, m_tardiness_weight, m_makespan_weight);
 	}
 	constexpr virtual size_t argc() const override { return 5; }
 	constexpr virtual size_t opt_argc() const override { return 3; }
+
+	constexpr static std::string_view description() {
+		return "sim-annealing neighborhood max-iterations stagnation-tolerance initial-T cooling-coeff [tardiness weight] [makespan weight]";
+	}
 };

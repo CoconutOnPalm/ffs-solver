@@ -2,6 +2,7 @@
 
 #include "arg-parser.hpp"
 #include "ffs-solver.hpp"
+#include "../utils.hpp"
 
 int main(const int argc, const char* const argv[])
 {
@@ -13,5 +14,5 @@ int main(const int argc, const char* const argv[])
 		return 1;
 	}
 	FFSSolver solver(std::move(parser.options()));
-	solver.run();
+	return solver.run();
 }

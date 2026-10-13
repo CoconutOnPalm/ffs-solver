@@ -1,5 +1,8 @@
+#pragma once
+
 #include <sstream>
 #include <optional>
+#include <chrono>
 
 #include "macros.hpp"
 
@@ -13,3 +16,18 @@ inline T from_string(std::string_view arg) {
 	}
 	return value;
 }
+
+
+class Timer {
+	using timepoint_t = std::chrono::time_point<std::chrono::high_resolution_clock>;
+	std::chrono::high_resolution_clock m_clock;
+	timepoint_t start;
+public:
+	Timer() {
+		start = m_clock.now();
+	}
+	std::chrono::duration<double> stop() {
+		timepoint_t stop = m_clock.now();
+		return std::chrono::duration<double>{stop - start};
+	}
+};

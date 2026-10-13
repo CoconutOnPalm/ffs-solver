@@ -112,9 +112,8 @@ namespace _internal
 			std::lock_guard lock(print_mutex);
 			std::println(std::cerr, 
 				"{}| {}:{}{}\n"
-				"{}{} {}[internal error]{}: {}", 
+				"{}[internal error]{}: {}", 
 				FAINT, file, line, RESET, 
-				PREFIX_COLOR, prefix,
 				RED, RESET, std::format(format_str, std::forward<Args>(args)...));
 		}
 

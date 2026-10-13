@@ -7,35 +7,89 @@
 
 #include "arg-parser.hpp"
 #include "../macros.hpp"
-
+#include "../utils.hpp"
 
 FFSSolver::FFSSolver(ProgramOptions&& options) 
 	: m_options(std::move(options)) {
-	if (m_options.verbose()) {
-		FFS_LOG_LEVEL(::_internal::LogLevel::Warning);
+	if (m_options.quiet()) {
+		FFS_LOG_LEVEL(_internal::LogLevel::None);
+	} else if (m_options.verbose()) {
+		FFS_LOG_LEVEL(_internal::LogLevel::Warning);
 	} else {
-		FFS_LOG_LEVEL(::_internal::LogLevel::Info);
+		FFS_LOG_LEVEL(_internal::LogLevel::Info);
 	}
 }
 
-void FFSSolver::run() {
+int FFSSolver::run() {
 	const auto solver_exp = sl::load_from_file(m_options.input_file());
 	if (!solver_exp) {
 		FFS_ERROR("Could not create solver: {}", solver_exp.error().message());
-		return;
+		return 1;
 	}
 	const sl::FlexibleFlowShop solver = std::move(solver_exp.value());
-	sl::Schedule schedule = m_options.dispatching_rule()->dispatch();
+
+	sl::Schedule schedule = run_dispatch(solver);
+	const double initial_makespan = schedule.makespan();
+	const double initial_tardiness = schedule.tardiness();
 	
-	const nlohmann::json result = {
-		{"input_file", m_options.input_file()},
-		{"dispatch algorithm", m_options.dispatching_rule()->name()},
-		{"improve algorithm", m_options.improvement_heuristic()->name()},
-		{"dispatch setup", m_options.dispatching_rule()->param_string()},
-		{"improve setup", m_options.improvement_heuristic()->param_string()},
-		{"initial_makespan", initial_makespan},
-		{"initial_tardiness", initial_tardiness},
-		{"makespan", schedule.makespan()},
-		{"tardiness", schedule.tardiness()}
-	};
+	run_improvement(schedule);
+	const double improved_makespan = schedule.makespan();
+	const double improved_tardiness = schedule.tardiness();
+	
+	if (m_options.benchmark_results()) {
+		const nlohmann::json result = {
+			{"input_file", m_options.input_file()},
+			{"dispatch algorithm", m_options.dispatching_rule()->name()},
+			{"improve algorithm", m_options.improvement_heuristic()->name()},
+			{"dispatch setup", m_options.dispatching_rule()->param_string()},
+			{"improve setup", m_options.improvement_heuristic()->param_string()},
+			{"initial_makespan", initial_makespan},
+			{"initial_tardiness", initial_tardiness},
+			{"improved makespan", improved_makespan},
+			{"improved tardiness", improved_tardiness}
+		};
+		std::ofstream ofstr(*m_options.benchmark_results());
+		std::println(ofstr, "{}", result.dump(4));
+	}
+		
+	if (m_options.output_file()) {
+		schedule.dump_to_file(m_options.output_file().value());
+	}
+
+	return 0;
+}
+
+sl::Schedule FFSSolver::run_dispatch(const sl::FlexibleFlowShop& solver) {
+	Timer timer;
+	FFS_INFO("dispatching using {}", m_options.dispatching_rule()->name());
+	FFS_INFO("with parameters: {}", m_options.dispatching_rule()->param_string());
+	sl::Schedule schedule = m_options.dispatching_rule()->dispatch(solver);
+	const auto dispatch_time = timer.stop();
+	FFS_INFO("done in {}", dispatch_time);
+	if (!m_options.quiet()) {
+		if (m_options.verbose()) {
+			std::println("{} {}", schedule.makespan(), schedule.tardiness());
+		} else {
+			std::println("initial makespan:  {}", schedule.makespan());
+			std::println("initial makespan:  {}", schedule.tardiness());
+		}
+	}
+	return schedule;
+}
+
+void FFSSolver::run_improvement(sl::Schedule& schedule) {
+	Timer timer;
+	FFS_INFO("improving with {}", m_options.improvement_heuristic()->name());
+	FFS_INFO("with parameters: {}", m_options.improvement_heuristic()->param_string());
+	m_options.improvement_heuristic()->improve(schedule);
+	const auto improvement_time = timer.stop();
+	FFS_INFO("done in {}", improvement_time);
+	if (!m_options.quiet()) {
+		if (m_options.verbose()) {
+			std::println("{} {}", schedule.makespan(), schedule.tardiness());
+		} else {
+			std::println("improved makespan:  {}", schedule.makespan());
+			std::println("improved makespan:  {}", schedule.tardiness());
+		}
+	}
 }
