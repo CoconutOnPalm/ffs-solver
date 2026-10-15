@@ -71,7 +71,7 @@ sl::Schedule FFSSolver::run_dispatch(const sl::FlexibleFlowShop& solver) {
 			std::println("{} {}", schedule.makespan(), schedule.tardiness());
 		} else {
 			std::println("initial makespan:  {}", schedule.makespan());
-			std::println("initial makespan:  {}", schedule.tardiness());
+			std::println("initial tardiness: {}", schedule.tardiness());
 		}
 	}
 	return schedule;
@@ -89,7 +89,7 @@ void FFSSolver::run_improvement(sl::Schedule& schedule) {
 			std::println("{} {}", schedule.makespan(), schedule.tardiness());
 		} else {
 			std::println("improved makespan:  {}", schedule.makespan());
-			std::println("improved makespan:  {}", schedule.tardiness());
+			std::println("improved tardiness: {}", schedule.tardiness());
 		}
 	}
 }

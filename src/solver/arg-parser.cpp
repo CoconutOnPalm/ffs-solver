@@ -75,5 +75,6 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 	m_options.dispatching_rule(parser.get<std::vector<std::string>>("--dispatch"));
 	m_options.improvement_heuristic(parser.get<std::vector<std::string>>("--improve"));
 	m_options.verbose(parser.get<bool>("--verbose"));
+	m_options.quiet(parser.get<bool>("--quiet"));
 	return m_options;
 }

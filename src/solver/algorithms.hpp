@@ -57,7 +57,7 @@ public:
 		if (!args.empty() && args.size() != argc()) {
 			throw std::runtime_error(std::format("rand: invalid number of arguments. Required {}, got {}", argc(), args.size()));
 		}
-		m_seed = from_string<uint64_t>(args[0]);
+		m_seed = !args.empty() ? from_string<uint64_t>(args[0]) : 0;
 		m_param_string = std::format("{}", m_seed);
 	}
 	virtual ~RandomOrder() = default;
