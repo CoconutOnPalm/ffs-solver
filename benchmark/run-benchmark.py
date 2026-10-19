@@ -29,8 +29,8 @@ class SolverConfiguration:
 
 
 ALGORITHM_OPTIONS = ("bpss", "erd", "edd", "wspt", "wlpt", "rand")
-HEURISTIC_OPTIONS = ("none", "local-search", "tabu-search", "simulated-annealing")
-MAX_ITERATIONS_OPTIONS = (1000,)
+HEURISTIC_OPTIONS = ("none", "local-search", "tabu-search", "sim-annealing")
+MAX_ITERATIONS_OPTIONS = (100,)
 NEIGHBORHOOD_OPTIONS = ("N5", "adjacent") # no 'complete' neighborhood as 32 GB of RAM is apparently not enough
 
 BENCHMARK_CONFIGURATIONS = [
@@ -79,12 +79,22 @@ def discover_tests(dataset_directory: Path) -> list[tuple[str, Path]]:
         raise ValueError(f"Dataset directory does not exist: {dataset_directory}")
 
     tests = [
-        (test_set.name, test_file)
+        (dataset_directory.name, test_file)
+        for test_file in sorted(
+            (*dataset_directory.glob("*.yaml"), *dataset_directory.glob("*.yml"))
+        )
+        if test_file.is_file()
+    ]
+    tests.extend(
+        (
+            test_set.name,
+            test_file,
+        )
         for test_set in sorted(dataset_directory.iterdir())
         if test_set.is_dir()
         for test_file in sorted((*test_set.glob("*.yaml"), *test_set.glob("*.yml")))
         if test_file.is_file()
-    ]
+    )
     if not tests:
         raise ValueError(f"No YAML tests found in: {dataset_directory}")
     return tests
@@ -116,26 +126,48 @@ def run_case(
     """Run one dataset case with one solver configuration."""
     with tempfile.TemporaryDirectory(prefix="ffs-benchmark-") as temporary_directory:
         schedule_output = Path(temporary_directory) / "schedule.yaml"
+        dispatch_arguments = {
+            "bpss": ["2.0", "2.0"],
+            "erd": [],
+            "edd": [],
+            "wspt": [],
+            "wlpt": [],
+            "rand": ["0"],
+        }[configuration.algorithm]
+        heuristic_arguments = {
+            "none": [],
+            "local-search": [
+                configuration.neighborhood,
+                str(configuration.max_iterations),
+                "10",
+            ],
+            "tabu-search": [
+                configuration.neighborhood,
+                str(configuration.max_iterations),
+                "10",
+                "7",
+            ],
+            "sim-annealing": [
+                configuration.neighborhood,
+                str(configuration.max_iterations),
+                "1",
+                "100.0",
+                "0.99",
+            ],
+        }[configuration.heuristic]
         command = [
             str(solver),
             str(input_file),
-            "--algorithm",
+            "-d",
             configuration.algorithm,
-            "--heuristic",
+            *dispatch_arguments,
+            "-i",
             configuration.heuristic,
-            "--max-iterations",
-            str(configuration.max_iterations),
-            "--neighborhood",
-            configuration.neighborhood,
+            *heuristic_arguments,
             "-o",
             str(schedule_output),
             "--verbose",
         ]
-        if configuration.neighborhood == "complete":
-            command[command.index("-o"):command.index("-o")] = [
-                "--stagnation",
-                "1",
-            ]
         started = perf_counter()
         completed = subprocess.run(command, capture_output=True, text=True, check=False)
         computing_time_seconds = perf_counter() - started
@@ -143,7 +175,9 @@ def run_case(
     if completed.returncode != 0:
         raise RuntimeError(
             f"Solver failed for {input_file} ({configuration}): "
-            f"exit code {completed.returncode}: {completed.stderr.strip()}"
+            f"exit code {completed.returncode}\n"
+            f"stderr:\n{completed.stderr.strip()}\n"
+            f"stdout:\n{completed.stdout.strip()}"
         )
 
     makespan, tardiness = parse_verbose_output(completed.stdout, input_file)

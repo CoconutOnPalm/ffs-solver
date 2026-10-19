@@ -51,4 +51,4 @@ namespace _internal
 }
 
 
-#define FFS_ASSERT(expression) ::_internal::_assert(static_cast<bool>(expression), #expression)
+#define FFS_ASSERT(expression, ...) ::_internal::_assert(static_cast<bool>(expression), #expression, std::source_location::current(), ## __VA_ARGS__)

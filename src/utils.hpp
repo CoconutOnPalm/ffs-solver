@@ -31,3 +31,27 @@ public:
 		return std::chrono::duration<double>{stop - start};
 	}
 };
+
+
+template <typename T>
+struct Range {
+	T a {0};
+	T b {0};
+};
+
+template <typename T>
+inline void constraint(T& variable, const Range<T>& range) {
+	if (variable < range.a) {
+		variable = range.a;
+	} else if (variable > range.b) {
+		variable = range.b;
+	}
+}
+
+
+template <typename T, typename char_T>
+struct std::formatter<Range<T>, char_T> : std::formatter<std::string> {
+	auto format(const Range<T>& range, std::format_context& ctx) const {
+		return std::formatter<std::string>::format(std::format("[{}, {}]", range.a, range.b), ctx);
+	}
+};

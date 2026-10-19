@@ -1,0 +1,23 @@
+#pragma once
+
+#include <filesystem>
+#include <vector>
+#include "../utils.hpp"
+
+struct ProgramOptions {
+	uint32_t n_cases {0};
+	Range<uint32_t> stage_count {1, 20};
+	Range<uint32_t> machines_per_stage {1, 5};
+	Range<uint32_t> job_count {2, 1000};
+	Range<uint32_t> order_count {2, 1000}; // bundle up jobs into families
+	Range<uint32_t> product_type_count {2, 20};
+	Range<float> machine_speed {1, 50};
+	Range<float> processing_time {0, 100};
+	Range<float> setup_time {0, 10};
+	Range<float> release_date {0, 200};
+	Range<float> due_date {200, 1000};
+	Range<uint32_t> weight {1, 3};
+	uint64_t rng_seed {0};
+	std::filesystem::path dataset_dir {"ffs-dataset"};
+	std::string generator;
+};
