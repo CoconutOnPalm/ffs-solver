@@ -5,7 +5,7 @@ project(ffs-solver)
 include(FetchContent)
 
 SET(CMAKE_CXX_STANDARD 23)
-SET(FLAGS -O3)
+SET(FLAGS -g)
 
 add_subdirectory(schedulib)
 

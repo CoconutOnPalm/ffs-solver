@@ -1,0 +1,42 @@
+{
+  "stages": {
+    "min": 1,
+    "max": 20
+  },
+  "machines-per-stage": {
+    "min": 1,
+    "max": 4
+  },
+  "jobs": {
+    "min": 10,
+    "max": 50
+  },
+  "orders": {
+    "min": 5,
+    "max": 30
+  },
+  "product-types": {
+    "min": 4,
+    "max": 20
+  },
+  "machine-speed": {
+    "min": 1.0,
+    "max": 4.0
+  },
+  "processing-time": {
+    "min": 10.0,
+    "max": 50.0
+  },
+  "setup-time": {
+    "min": 0.0,
+    "max": 50.0
+  },
+  "release-date": {
+    "min": 0.0,
+    "max": 3500.0
+  },
+  "due-date": {
+    "min": 3500.0,
+    "max": 5000.0
+  }
+}
