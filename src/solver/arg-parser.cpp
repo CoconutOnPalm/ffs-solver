@@ -1,8 +1,8 @@
 #include "arg-parser.hpp"
 
+#include <ranges>
 #include <argparse/argparse.hpp>
 #include <schedulib/serialize/extension-mapper.hpp>
-#include <ranges>
 
 template <class AlgT> 
 concept Describable = requires {
@@ -66,6 +66,12 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 	parser.add_argument("-q", "--quiet")
 		.help("don't print to stdout")
 		.flag();
+
+	parser.add_epilog(std::format("Neighborhoods: {}", HeuristicBase::neighborhood_map
+		| std::views::keys
+		| std::views::join_with(std::string_view{", "})
+		| std::ranges::to<std::string>()
+	));
 
 	parser.parse_args(argc, argv);
 	

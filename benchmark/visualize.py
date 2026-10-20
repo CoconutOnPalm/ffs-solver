@@ -21,11 +21,24 @@ def load_cases(results_file: Path) -> list[dict[str, Any]]:
     """Load flat case records from current or legacy benchmark results."""
     data = json.loads(results_file.read_text(encoding="utf-8"))
     schema_version = data.get("schema_version")
-    if schema_version not in (1, 2):
+    if schema_version not in (1, 2, 3):
         raise ValueError("Unsupported benchmark schema; run run_benchmark.py first")
     cases = data.get("tests")
     if not isinstance(cases, list) or not cases:
         raise ValueError(f"No benchmark cases found in {results_file}")
+    if schema_version == 3:
+        return [
+            {
+                **case,
+                "algorithm": case["dispatch_algorithm"],
+                "heuristic": case["improve_algorithm"],
+                "setup": (
+                    f"{case['dispatch_setup']} / {case['improve_setup']}"
+                ),
+            }
+            for case in cases
+            if isinstance(case, dict)
+        ]
     if schema_version == 2:
         return cases
 
@@ -73,6 +86,12 @@ def average_values(
                 str(case["neighborhood"]),
             )
             reference_case = reference_cases.get(reference_key)
+            if reference_case is None:
+                # Schema 3 has no meaningless neighborhood variants for
+                # ``none``; use that single baseline for all neighborhoods.
+                reference_case = reference_cases.get(
+                    (reference_key[0], reference_key[1], "None")
+                )
             if reference_case is None:
                 continue
             if value_key == "relative_score":
@@ -125,8 +144,13 @@ def plot_comparison(
         makespan_weight,
         tardiness_weight,
     )
+    if not averages:
+        return
+
     x_values = sorted(averages)
     series_values = sorted({series for values in averages.values() for series in values})
+    if not series_values:
+        return
     width = 0.8 / max(len(series_values), 1)
     positions = list(range(len(x_values)))
 
@@ -139,6 +163,8 @@ def plot_comparison(
         "tardiness": "tardiness",
         "relative_makespan": "improvement in makespan vs rand/none (%)",
         "relative_tardiness": "improvement in tardiness vs rand/none (%)",
+        "initial_makespan": "initial makespan",
+        "initial_tardiness": "initial tardiness",
         "computing_time_seconds": "computing time (seconds)",
     }
     metric_label = metric_labels[value_key]
@@ -209,6 +235,8 @@ def create_charts(
                 "relative_score",
                 "relative_makespan",
                 "relative_tardiness",
+                "initial_makespan",
+                "initial_tardiness",
                 "makespan",
                 "tardiness",
                 "computing_time_seconds",

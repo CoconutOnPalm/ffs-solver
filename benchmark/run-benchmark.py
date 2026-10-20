@@ -12,12 +12,129 @@ from datetime import datetime, timezone
 from itertools import product
 from pathlib import Path
 from time import perf_counter
-from typing import Sequence
+from typing import Any, Sequence
+from typing import Any, Sequence
 
 
 DEFAULT_DATASET_DIRECTORY = Path("ffs-dataset")
 DEFAULT_SOLVER = Path("build") / "ffs-solver"
 DEFAULT_OUTPUT = Path("benchmark") / "results.json"
+
+# This is the only registry that needs changing when a dispatch rule, heuristic,
+# or neighborhood is added to the benchmark matrix.
+BENCHMARK_OPTIONS = {
+    "dispatch": (
+        ("bpss", ("bpss", "2.0", "2.0")),
+        ("rand", ("rand", "0")),
+        ("erd", ("erd",)),
+        ("edd", ("edd",)),
+        ("wspt", ("wspt",)),
+        ("wlpt", ("wlpt",)),
+    ),
+    "improve": (
+        ("none", ("none",)),
+        (
+            "local-search",
+            (
+                "local-search",
+                "{neighborhood}",
+                "1000",
+                "20",
+                "{tardiness_weight}",
+                "{makespan_weight}",
+            ),
+        ),
+        (
+            "tabu-search",
+            (
+                "tabu-search",
+                "{neighborhood}",
+                "1000",
+                "20",
+                "7",
+                "{tardiness_weight}",
+                "{makespan_weight}",
+            ),
+        ),
+        (
+            "sim-annealing",
+            (
+                "sim-annealing",
+                "{neighborhood}",
+                "1000",
+                "20",
+                "100.0",
+                "0.95",
+                "0",
+                "{tardiness_weight}",
+                "{makespan_weight}",
+            ),
+        ),
+    ),
+    "neighborhoods": ("N5", "adjacent"),
+}
+TARGET_WEIGHTS = {
+    "Cmax": ("0.0", "1.0"),
+    "wT": ("1.0", "0.0"),
+}
+
+# This is the only registry that needs changing when a dispatch rule, heuristic,
+# or neighborhood is added to the benchmark matrix.
+BENCHMARK_OPTIONS = {
+    "dispatch": (
+        ("bpss", ("bpss", "2.0", "2.0")),
+        ("rand", ("rand", "0")),
+        ("erd", ("erd",)),
+        ("edd", ("edd",)),
+        ("wspt", ("wspt",)),
+        ("wlpt", ("wlpt",)),
+    ),
+    "improve": (
+        ("none", ("none",)),
+        (
+            "local-search",
+            (
+                "local-search",
+                "{neighborhood}",
+                "1000",
+                "20",
+                "{tardiness_weight}",
+                "{makespan_weight}",
+            ),
+        ),
+        (
+            "tabu-search",
+            (
+                "tabu-search",
+                "{neighborhood}",
+                "1000",
+                "20",
+                "7",
+                "{tardiness_weight}",
+                "{makespan_weight}",
+            ),
+        ),
+        (
+            "sim-annealing",
+            (
+                "sim-annealing",
+                "{neighborhood}",
+                "1000",
+                "20",
+                "100.0",
+                "0.95",
+                "0",
+                "{tardiness_weight}",
+                "{makespan_weight}",
+            ),
+        ),
+    ),
+    "neighborhoods": ("N5", "adjacent"),
+}
+TARGET_WEIGHTS = {
+    "Cmax": ("0.0", "1.0"),
+    "wT": ("1.0", "0.0"),
+}
 
 
 @dataclass(frozen=True)
@@ -54,10 +171,26 @@ class BenchmarkCase:
     test_set: str
     test_name: str
     input_file: str
-    algorithm: str
-    heuristic: str
-    max_iterations: int
-    neighborhood: str
+    dispatch_algorithm: str
+    dispatch_setup: str
+    improve_algorithm: str
+    improve_setup: str
+    neighborhood: str | None
+    initial_makespan: float
+    initial_tardiness: float
+    improved_makespan: float
+    improved_tardiness: float
+    # These aliases keep the existing visualization API useful.
+    dispatch_algorithm: str
+    dispatch_setup: str
+    improve_algorithm: str
+    improve_setup: str
+    neighborhood: str | None
+    initial_makespan: float
+    initial_tardiness: float
+    improved_makespan: float
+    improved_tardiness: float
+    # These aliases keep the existing visualization API useful.
     makespan: float
     tardiness: float
     computing_time_seconds: float
@@ -69,6 +202,8 @@ class BenchmarkRun:
     started_at_utc: str
     solver: str
     dataset_directory: str
+    target: str
+    target: str
     configurations: list[SolverConfiguration]
     tests: list[BenchmarkCase]
 
@@ -77,7 +212,6 @@ def discover_tests(dataset_directory: Path) -> list[tuple[str, Path]]:
     """Return all YAML cases grouped by their immediate test-set directory."""
     if not dataset_directory.is_dir():
         raise ValueError(f"Dataset directory does not exist: {dataset_directory}")
-
     tests = [
         (dataset_directory.name, test_file)
         for test_file in sorted(
@@ -100,20 +234,44 @@ def discover_tests(dataset_directory: Path) -> list[tuple[str, Path]]:
     return tests
 
 
-def parse_verbose_output(stdout: str, input_file: Path) -> tuple[float, float]:
-    """Parse the ``<makespan> <tardiness>`` line emitted by ``--verbose``."""
-    for line in reversed(stdout.splitlines()):
-        values = line.split()
-        if len(values) != 2:
-            continue
-        try:
-            return float(values[0]), float(values[1])
-        except ValueError:
-            continue
-    raise ValueError(
-        f"Could not parse makespan and tardiness for {input_file}; "
-        f"solver stdout was: {stdout!r}"
+def read_solver_result(result_file: Path, input_file: Path) -> dict[str, Any]:
+    try:
+        result = json.loads(result_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError(f"Could not read solver result for {input_file}: {error}") from error
+    required = (
+        "dispatch algorithm",
+        "dispatch setup",
+        "improve algorithm",
+        "improve setup",
+        "initial_makespan",
+        "initial_tardiness",
+        "improved makespan",
+        "improved tardiness",
     )
+    missing = [key for key in required if key not in result]
+    if missing:
+        raise ValueError(f"Solver result for {input_file} is missing: {', '.join(missing)}")
+    return result
+def read_solver_result(result_file: Path, input_file: Path) -> dict[str, Any]:
+    try:
+        result = json.loads(result_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError(f"Could not read solver result for {input_file}: {error}") from error
+    required = (
+        "dispatch algorithm",
+        "dispatch setup",
+        "improve algorithm",
+        "improve setup",
+        "initial_makespan",
+        "initial_tardiness",
+        "improved makespan",
+        "improved tardiness",
+    )
+    missing = [key for key in required if key not in result]
+    if missing:
+        raise ValueError(f"Solver result for {input_file} is missing: {', '.join(missing)}")
+    return result
 
 
 def run_case(
@@ -123,7 +281,8 @@ def run_case(
     input_file: Path,
     configuration: SolverConfiguration,
 ) -> BenchmarkCase:
-    """Run one dataset case with one solver configuration."""
+    """Run one dataset case and read metrics from the solver's result file."""
+    """Run one dataset case and read metrics from the solver's result file."""
     with tempfile.TemporaryDirectory(prefix="ffs-benchmark-") as temporary_directory:
         schedule_output = Path(temporary_directory) / "schedule.yaml"
         dispatch_arguments = {
@@ -157,6 +316,20 @@ def run_case(
         }[configuration.heuristic]
         command = [
             str(solver),
+            "--dispatch",
+            *configuration.dispatch_args,
+            "--improve",
+            *configuration.improve_args,
+            "--result-file",
+            str(result_file),
+            "--quiet",
+            "--dispatch",
+            *configuration.dispatch_args,
+            "--improve",
+            *configuration.improve_args,
+            "--result-file",
+            str(result_file),
+            "--quiet",
             str(input_file),
             "-d",
             configuration.algorithm,
@@ -180,23 +353,44 @@ def run_case(
             f"stdout:\n{completed.stdout.strip()}"
         )
 
-    makespan, tardiness = parse_verbose_output(completed.stdout, input_file)
+    initial_makespan = float(result["initial_makespan"])
+    initial_tardiness = float(result["initial_tardiness"])
+    improved_makespan = float(result["improved makespan"])
+    improved_tardiness = float(result["improved tardiness"])
+    initial_makespan = float(result["initial_makespan"])
+    initial_tardiness = float(result["initial_tardiness"])
+    improved_makespan = float(result["improved makespan"])
+    improved_tardiness = float(result["improved tardiness"])
     return BenchmarkCase(
         test_set=test_set,
         test_name=input_file.name,
         input_file=input_file.relative_to(dataset_directory).as_posix(),
-        algorithm=configuration.algorithm,
-        heuristic=configuration.heuristic,
-        max_iterations=configuration.max_iterations,
+        dispatch_algorithm=str(result["dispatch algorithm"]),
+        dispatch_setup=str(result["dispatch setup"]),
+        improve_algorithm=str(result["improve algorithm"]),
+        improve_setup=str(result["improve setup"]),
+        dispatch_algorithm=str(result["dispatch algorithm"]),
+        dispatch_setup=str(result["dispatch setup"]),
+        improve_algorithm=str(result["improve algorithm"]),
+        improve_setup=str(result["improve setup"]),
         neighborhood=configuration.neighborhood,
-        makespan=makespan,
-        tardiness=tardiness,
+        initial_makespan=initial_makespan,
+        initial_tardiness=initial_tardiness,
+        improved_makespan=improved_makespan,
+        improved_tardiness=improved_tardiness,
+        makespan=improved_makespan,
+        tardiness=improved_tardiness,
+        initial_makespan=initial_makespan,
+        initial_tardiness=initial_tardiness,
+        improved_makespan=improved_makespan,
+        improved_tardiness=improved_tardiness,
+        makespan=improved_makespan,
+        tardiness=improved_tardiness,
         computing_time_seconds=computing_time_seconds,
     )
 
 
 def write_results(output_file: Path, benchmark_run: BenchmarkRun) -> None:
-    """Write a readable JSON result file, creating its parent directory."""
     output_file.parent.mkdir(parents=True, exist_ok=True)
     output_file.write_text(
         json.dumps(asdict(benchmark_run), indent=2) + "\n", encoding="utf-8"
@@ -204,7 +398,6 @@ def write_results(output_file: Path, benchmark_run: BenchmarkRun) -> None:
 
 
 def format_duration(seconds: float) -> str:
-    """Format a duration for compact progress output."""
     if seconds < 60:
         return f"{seconds:.1f}s"
     minutes, remaining_seconds = divmod(int(seconds), 60)
@@ -226,8 +419,10 @@ def print_progress(
     average_seconds = elapsed_seconds / run_number
     eta_seconds = average_seconds * (total_runs - run_number)
     print(
-        f"[{run_number}/{total_runs}] ({format_duration(elapsed_seconds)}) ETA {format_duration(eta_seconds)}",
-        f"{configuration.algorithm}/{configuration.heuristic}/{configuration.neighborhood}",
+        f"[{run_number}/{total_runs}] ({format_duration(elapsed_seconds)}) "
+        f"ETA {format_duration(eta_seconds)} {configuration.label} "
+        f"[{run_number}/{total_runs}] ({format_duration(elapsed_seconds)}) "
+        f"ETA {format_duration(eta_seconds)} {configuration.label} "
         f"{test_set}/{input_file.name}",
         flush=True,
     )
@@ -254,12 +449,8 @@ def run_benchmarks(
             run_case(solver, dataset_directory, test_set, input_file, configuration)
         )
         print_progress(
-            run_number,
-            total_runs,
-            test_set,
-            input_file,
-            configuration,
-            benchmark_started,
+            run_number, total_runs, test_set, input_file, configuration, benchmark_started
+            run_number, total_runs, test_set, input_file, configuration, benchmark_started
         )
     return benchmark_cases
 
@@ -271,34 +462,60 @@ def parse_arguments(arguments: Sequence[str] | None = None) -> argparse.Namespac
     parser.add_argument("--solver", type=Path, default=DEFAULT_SOLVER)
     parser.add_argument("--dataset-dir", type=Path, default=DEFAULT_DATASET_DIRECTORY)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument(
+        "--target",
+        choices=tuple(TARGET_WEIGHTS),
+        default="Cmax",
+        help="objective optimized by improvement heuristics (default: Cmax)",
+    )
+    parser.add_argument(
+        "--target",
+        choices=tuple(TARGET_WEIGHTS),
+        default="Cmax",
+        help="objective optimized by improvement heuristics (default: Cmax)",
+    )
     return parser.parse_args(arguments)
 
 
 def main(arguments: Sequence[str] | None = None) -> None:
     options = parse_arguments(arguments)
-    solver: Path = options.solver
-    dataset_directory: Path = options.dataset_dir
-    output_file: Path = options.output
-
-    if not solver.is_file():
-        raise ValueError(f"Solver executable does not exist: {solver}")
-
-    configurations = list(BENCHMARK_CONFIGURATIONS)
-    tests = discover_tests(dataset_directory)
+    if not options.solver.is_file():
+        raise ValueError(f"Solver executable does not exist: {options.solver}")
+    tests = discover_tests(options.dataset_dir)
+    configurations = build_configurations(options.target)
+    if not options.solver.is_file():
+        raise ValueError(f"Solver executable does not exist: {options.solver}")
+    tests = discover_tests(options.dataset_dir)
+    configurations = build_configurations(options.target)
     benchmark_cases = run_benchmarks(
-        solver, dataset_directory, tests, configurations
+        options.solver, options.dataset_dir, tests, configurations
+        options.solver, options.dataset_dir, tests, configurations
     )
-
-    benchmark_run = BenchmarkRun(
-        schema_version=2,
-        started_at_utc=datetime.now(timezone.utc).isoformat(),
-        solver=str(solver),
-        dataset_directory=str(dataset_directory),
-        configurations=configurations,
-        tests=benchmark_cases,
+    write_results(
+        options.output,
+        BenchmarkRun(
+            schema_version=3,
+            started_at_utc=datetime.now(timezone.utc).isoformat(),
+            solver=str(options.solver),
+            dataset_directory=str(options.dataset_dir),
+            target=options.target,
+            configurations=configurations,
+            tests=benchmark_cases,
+        ),
+    write_results(
+        options.output,
+        BenchmarkRun(
+            schema_version=3,
+            started_at_utc=datetime.now(timezone.utc).isoformat(),
+            solver=str(options.solver),
+            dataset_directory=str(options.dataset_dir),
+            target=options.target,
+            configurations=configurations,
+            tests=benchmark_cases,
+        ),
     )
-    write_results(output_file, benchmark_run)
-    print(f"Benchmarked {len(benchmark_cases)} runs; results written to {output_file}")
+    print(f"Benchmarked {len(benchmark_cases)} runs; results written to {options.output}")
+    print(f"Benchmarked {len(benchmark_cases)} runs; results written to {options.output}")
 
 
 if __name__ == "__main__":

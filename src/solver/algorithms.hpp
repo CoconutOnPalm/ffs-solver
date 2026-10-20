@@ -152,17 +152,15 @@ public:
 class HeuristicBase {
 private:
 	const std::string m_name;
-
 protected:
+	std::string m_param_string;
+public:
 	const inline static std::map<std::string, sl::Neighborhood> neighborhood_map = {
 		{"complete", sl::Neighborhood::Complete},
 		{"N5", sl::Neighborhood::N5},
 		{"adjacent", sl::Neighborhood::Adjacent},
 	};
 
-	std::string m_param_string;
-
-public:
 	HeuristicBase() = default;
 	virtual ~HeuristicBase() = default;
 
@@ -230,7 +228,7 @@ public:
 	constexpr virtual size_t opt_argc() const override { return 2; }
 
 	constexpr static std::string_view description() {
-		return "local-search neighborhood max-iterations stagnation-tolerance [tardiness weight] [makespan weight]";
+		return "local-search    neighborhood max-iterations stagnation-tolerance [tardiness weight] [makespan weight]";
 	}
 };
 
@@ -267,7 +265,7 @@ public:
 	constexpr virtual size_t opt_argc() const override { return 2; }
 
 	constexpr static std::string_view description() {
-		return "tabu-search neighborhood max-iterations stagnation-tolerance tabu-size [tardiness weight] [makespan weight]";
+		return "tabu-search     neighborhood max-iterations stagnation-tolerance tabu-size [tardiness weight] [makespan weight]";
 	}
 };
 
@@ -310,6 +308,6 @@ public:
 	constexpr virtual size_t opt_argc() const override { return 3; }
 
 	constexpr static std::string_view description() {
-		return "sim-annealing neighborhood max-iterations stagnation-tolerance initial-T cooling-coeff [tardiness weight] [makespan weight]";
+		return "sim-annealing   neighborhood max-iterations stagnation-tolerance initial-T cooling-coeff [tardiness weight] [makespan weight]";
 	}
 };
