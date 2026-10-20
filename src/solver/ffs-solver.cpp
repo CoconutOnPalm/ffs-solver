@@ -12,11 +12,11 @@
 FFSSolver::FFSSolver(ProgramOptions&& options) 
 	: m_options(std::move(options)) {
 	if (m_options.quiet()) {
-		FFS_LOG_LEVEL(_internal::LogLevel::None);
+		FFS_LOG_LEVEL(LogLevel::Error);
 	} else if (m_options.verbose()) {
-		FFS_LOG_LEVEL(_internal::LogLevel::Warning);
+		FFS_LOG_LEVEL(LogLevel::Warning);
 	} else {
-		FFS_LOG_LEVEL(_internal::LogLevel::Info);
+		FFS_LOG_LEVEL(LogLevel::Info);
 	}
 }
 

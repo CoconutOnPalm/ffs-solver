@@ -48,14 +48,14 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 		.help(std::format("algorithm used for getting the initial solution\n{}\n", 
 			join_descriptions<BPSS, RandomOrder, ERD, EDD, WSPT, WLPT>()))
 		// .choices("bpss", "erd", "edd", "wspt", "wlpt", "rand")
-		.default_value("bpss")
+		.default_value(std::vector<std::string>{"bpss", "2.0"})
 		.nargs(argparse::nargs_pattern::at_least_one);
 
 	parser.add_argument("-i", "--improve")
 		.help(std::format("heuristic improving the initial solution\n{}\n", 
 			join_descriptions<NoImprovement, LocalSearch, TabuSearch, SimulatedAnnealing>()))
 		// .choices("none", "local-search", "tabu-search", "sim-annealing")
-		.default_value("none")
+		.default_value(std::vector<std::string>{"none"})
 		.nargs(argparse::nargs_pattern::at_least_one);
 
 	parser.add_argument("-V", "--verbose")

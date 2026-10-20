@@ -23,18 +23,16 @@ namespace _internal
 #endif
 } // namespace _internal
 
+enum class LogLevel : uint8_t {
+	Debug,
+	Info,
+	Warning,
+	Error,
+	None,
+};
 
 namespace _internal
 {
-	
-	enum class LogLevel : uint8_t {
-		Debug,
-		Info,
-		Warning,
-		Error,
-		None,
-	};
-
 	class GlobalLogger
 	{
 	private:
@@ -52,7 +50,7 @@ namespace _internal
 		constexpr static inline const char* const FAINT = "\033[2m";	// faint
 		constexpr static inline const char* const RESET = "\033[0m";	// reset
 
-		static inline LogLevel log_level = is_debug ? LogLevel::Info : LogLevel::None;
+		static inline LogLevel log_level = is_debug ? LogLevel::Debug : LogLevel::Info;
 
 	public:
 

@@ -7,7 +7,7 @@
 class ProgramOptions {
 private:
 
-	const inline static std::map<std::string, std::function<std::unique_ptr<DispatchBase>(const std::span<const std::string>)>> dispatch_map = {
+	const std::map<std::string, std::function<std::unique_ptr<DispatchBase>(const std::span<const std::string>)>> dispatch_map = {
 		{ "bpss", [](const std::span<const std::string> args) { return std::make_unique<BPSS>(args); } },
 		{ "rand", [](const std::span<const std::string> args) { return std::make_unique<RandomOrder>(args); } },
 		{ "erd",  [](const std::span<const std::string> args) { return std::make_unique<ERD>(args); } },
@@ -16,7 +16,7 @@ private:
 		{ "wlpt", [](const std::span<const std::string> args) { return std::make_unique<WLPT>(args); } },
 	};
 
-	const inline static std::map<std::string, std::function<std::unique_ptr<HeuristicBase>(const std::span<const std::string>)>> heuristic_map = {
+	const std::map<std::string, std::function<std::unique_ptr<HeuristicBase>(const std::span<const std::string>)>> heuristic_map = {
 		{ "none", [](const std::span<const std::string> args) { return std::make_unique<NoImprovement>(args); } },
 		{ "local-search", [](const std::span<const std::string> args) { return std::make_unique<LocalSearch>(args); } },
 		{ "tabu-search", [](const std::span<const std::string> args) { return std::make_unique<TabuSearch>(args); } },
@@ -47,10 +47,10 @@ public:
 	void benchmark_results(std::optional<std::filesystem::path> benchmark_results_file) { m_benchmark_results_file = std::move(benchmark_results_file); }
 	const std::optional<std::filesystem::path> benchmark_results() const { return m_benchmark_results_file; }
 
-	void dispatching_rule(const std::span<const std::string> args);
+	void dispatching_rule(const std::vector<std::string>& args);
 	const DispatchBase* dispatching_rule() const { return m_dispatch_rule.get(); }
 
-	void improvement_heuristic(const std::span<const std::string> args);
+	void improvement_heuristic(const std::vector<std::string>& args);
 	const HeuristicBase* improvement_heuristic() const { return m_improvement_heuristic.get(); }
 
 	void verbose(const bool flag) { m_verbose = flag; }
