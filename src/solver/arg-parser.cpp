@@ -67,7 +67,7 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 	parser.add_argument("-j")
 		.help("number of threads: 0 = `nproc`")
 		.scan<'u', size_t>()
-		.default_value(static_cast<size_t>(0));
+		.default_value(static_cast<size_t>(1));
 
 	parser.add_epilog(std::format("Neighborhoods: {}", HeuristicBase::neighborhood_map
 		| std::views::keys
