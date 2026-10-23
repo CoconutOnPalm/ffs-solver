@@ -47,14 +47,12 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 	parser.add_argument("-d", "--dispatch")
 		.help(std::format("algorithm used for getting the initial solution\n{}\n", 
 			join_descriptions<BPSS, RandomOrder, ERD, EDD, WSPT, WLPT>()))
-		// .choices("bpss", "erd", "edd", "wspt", "wlpt", "rand")
 		.default_value(std::vector<std::string>{"bpss", "2.0"})
 		.nargs(argparse::nargs_pattern::at_least_one);
 
 	parser.add_argument("-i", "--improve")
 		.help(std::format("heuristic improving the initial solution\n{}\n", 
 			join_descriptions<NoImprovement, LocalSearch, TabuSearch, SimulatedAnnealing>()))
-		// .choices("none", "local-search", "tabu-search", "sim-annealing")
 		.default_value(std::vector<std::string>{"none"})
 		.nargs(argparse::nargs_pattern::at_least_one);
 
@@ -66,6 +64,10 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 	parser.add_argument("-q", "--quiet")
 		.help("don't print to stdout")
 		.flag();
+	parser.add_argument("-j")
+		.help("number of threads: 0 = `nproc`")
+		.scan<'u', size_t>()
+		.default_value(static_cast<size_t>(0));
 
 	parser.add_epilog(std::format("Neighborhoods: {}", HeuristicBase::neighborhood_map
 		| std::views::keys
@@ -82,5 +84,10 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 	m_options.improvement_heuristic(parser.get<std::vector<std::string>>("--improve"));
 	m_options.verbose(parser.get<bool>("--verbose"));
 	m_options.quiet(parser.get<bool>("--quiet"));
+
+	size_t num_threads = static_cast<size_t>(parser.get<size_t>("-j"));
+	if (num_threads > std::thread::hardware_concurrency() || num_threads == 0) { num_threads = std::thread::hardware_concurrency(); }
+	sl::options::max_threads = num_threads;
+	
 	return m_options;
 }
