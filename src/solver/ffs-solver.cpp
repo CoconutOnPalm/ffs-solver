@@ -78,6 +78,9 @@ sl::Schedule FFSSolver::run_dispatch(const sl::FlexibleFlowShop& solver) {
 }
 
 void FFSSolver::run_improvement(sl::Schedule& schedule) {
+	if (dynamic_cast<const NoImprovement*>(m_options.improvement_heuristic())) {
+		return;
+	}
 	Timer timer;
 	FFS_INFO("improving with {}", m_options.improvement_heuristic()->name());
 	FFS_INFO("with parameters: {}", m_options.improvement_heuristic()->param_string());

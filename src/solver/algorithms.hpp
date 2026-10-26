@@ -44,7 +44,7 @@ public:
 		} if (args.size() >= 3) {
 			K2 = from_string<double>(args[2]);
 		}
-		m_param_string = std::format("safety-factor={}, K1={}, K2={}", m_safety_factor, K1 ? std::to_string(K1.value()) : "<none>", K2 ? std::to_string(K2.value()) : "<none>");
+		m_param_string = std::format("safety-factor={}, K1={}, K2={}", m_safety_factor, K1 ? std::to_string(K1.value()) : "<auto>", K2 ? std::to_string(K2.value()) : "<auto>");
 	}
 	virtual ~BPSS() = default;
 	virtual sl::Schedule dispatch(const sl::FlexibleFlowShop& solver) const override {
