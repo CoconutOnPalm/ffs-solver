@@ -158,6 +158,10 @@ public:
 	const inline static std::map<std::string, sl::Neighborhood> neighborhood_map = {
 		{"complete", sl::Neighborhood::Complete},
 		{"N5", sl::Neighborhood::N5},
+		{"CET", sl::Neighborhood::CET},
+		{"ECET", sl::Neighborhood::ECET},
+		{"ICT", sl::Neighborhood::ICT},
+		{"CE3P", sl::Neighborhood::CE3P},
 		{"adjacent", sl::Neighborhood::Adjacent},
 	};
 
