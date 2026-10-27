@@ -2,7 +2,8 @@
 
 #include <optional>
 
-#include "algorithms.hpp"
+#include "dispatching.hpp"
+#include "heuristics.hpp"
 
 class ProgramOptions {
 private:
