@@ -47,7 +47,7 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 	config_range(config, "stages", m_options.stage_count);
 	config_range(config, "machines-per-stage", m_options.machines_per_stage);
 	config_range(config, "jobs", m_options.job_count);
-	config_range(config, "orders", m_options.order_count);
+	config_range(config, "bulk-order-size", m_options.bulk_order_size);
 	config_range(config, "product-types", m_options.product_type_count);
 	config_range(config, "machine-speed", m_options.machine_speed);
 	config_range(config, "processing-time", m_options.processing_time);

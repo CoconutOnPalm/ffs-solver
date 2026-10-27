@@ -98,6 +98,7 @@ struct Order {
 	const double release;
 	const double due;
 	const double weight;
+	const size_t size;
 };
 
 void DefaultGenerator::generate_uniform(std::mt19937_64& gen) const {
@@ -105,7 +106,8 @@ void DefaultGenerator::generate_uniform(std::mt19937_64& gen) const {
 	std::uniform_int_distribution<uint32_t> stage_size_dist(m_options.machines_per_stage.a, m_options.machines_per_stage.b);
 	std::uniform_real_distribution<float> machine_speed_dist(m_options.machine_speed.a, m_options.machine_speed.b);
 	std::uniform_int_distribution<uint32_t> job_count_dist(m_options.job_count.a, m_options.job_count.b);
-	std::uniform_int_distribution<uint32_t> order_count_dist(m_options.order_count.a, m_options.order_count.b);
+	std::uniform_int_distribution<uint32_t> bulk_order_size_dist(m_options.bulk_order_size.a, m_options.bulk_order_size.b);
+	std::uniform_real_distribution<float> bulk_order_chance(0.f, 1.f);
 	std::uniform_int_distribution<uint32_t> product_type_count_dist(m_options.product_type_count.a, m_options.product_type_count.b);
 	std::uniform_real_distribution<float> p_dist(m_options.processing_time.a, m_options.processing_time.b);
 	std::uniform_real_distribution<float> s_dist(m_options.setup_time.a, m_options.setup_time.b);
@@ -129,29 +131,40 @@ void DefaultGenerator::generate_uniform(std::mt19937_64& gen) const {
 		const size_t product_types = product_type_count_dist(gen);
 		FFS_ASSERT(product_types > 0, "Sorry, was too lazy to handle it, make sure product-types.min > 0");
 		std::uniform_int_distribution<uint32_t> prod_type_dist(0, product_types - 1);
-		const size_t order_count  = order_count_dist(gen);
-		FFS_ASSERT(order_count > 0, "Sorry, was too lazy to handle it, make sure orders.min > 0");
-		std::uniform_int_distribution<uint32_t> order_dist(0, order_count - 1);
+		const size_t order_count = job_count_dist(gen);
 		std::vector<Order> orders;
 		orders.reserve(order_count);
 		for (size_t i = 0; i < order_count; i++) {
-			orders.push_back(Order{
-				.family_name = std::format("Product type #{}", prod_type_dist(gen)),
-				.release = release_dist(gen),
-				.due = due_date_dist(gen),
-				.weight = static_cast<float>(weight_dist(gen)),
-			});
+			if (bulk_order_chance(gen) < m_options.bulk_order_contribution) {
+				// bulk order
+				const size_t bulk_order_size = bulk_order_size_dist(gen);
+				orders.push_back(Order{
+					.family_name = std::format("Product type #{}", prod_type_dist(gen)),
+					.release = release_dist(gen),
+					.due = due_date_dist(gen),
+					.weight = static_cast<float>(weight_dist(gen)),
+					.size = bulk_order_size,
+				});
+			} else {
+				// singular order
+				orders.push_back(Order{
+					.family_name = std::format("Product type #{}", prod_type_dist(gen)),
+					.release = release_dist(gen),
+					.due = due_date_dist(gen),
+					.weight = static_cast<float>(weight_dist(gen)),
+					.size = 1,
+				});
+			}
 		}
 
 		const uint32_t job_count = job_count_dist(gen);
 		sl::JobBuffer job_buffer(production_line.stage_count(), job_count);
-		for (size_t i = 0; i < job_count; i++) {
-			const Order& order = orders[order_dist(gen)];
+		for (size_t i = 0; const Order& order : orders) {
 			sl::TaskBuffer task_buffer(production_line.stage_count());
 			for (size_t j = 0; j < production_line.stage_count(); j++) {
-				task_buffer.add(p_dist(gen), s_dist(gen), order.family_name);
+				task_buffer.add(p_dist(gen) * order.size, s_dist(gen), order.family_name);
 			}
-			job_buffer.push(std::format("J{}", i), order.release, order.due, task_buffer.tasks(), order.weight);
+			job_buffer.push(std::format("Order #{}", i++), order.release, order.due, task_buffer.tasks(), order.weight);
 		}
 
 		sl::FlexibleFlowShop ffshop(std::move(production_line), std::move(job_buffer));
@@ -164,7 +177,8 @@ void DefaultGenerator::generate_normal(std::mt19937_64& gen) const {
 	std::uniform_int_distribution<uint32_t> stage_size_dist_select(m_options.machines_per_stage.a, m_options.machines_per_stage.b);
 	std::uniform_real_distribution<float> machine_speed_dist_select(m_options.machine_speed.a, m_options.machine_speed.b);
 	std::uniform_int_distribution<uint32_t> job_count_dist(m_options.job_count.a, m_options.job_count.b);
-	std::uniform_int_distribution<uint32_t> order_count_dist(m_options.order_count.a, m_options.order_count.b);
+	std::uniform_int_distribution<uint32_t> bulk_order_size_dist(m_options.bulk_order_size.a, m_options.bulk_order_size.b);
+	std::uniform_real_distribution<float> bulk_order_chance(0.f, 1.f);
 	std::uniform_int_distribution<uint32_t> product_type_count_dist(m_options.product_type_count.a, m_options.product_type_count.b);
 	std::uniform_real_distribution<float> p_dist_select(m_options.processing_time.a, m_options.processing_time.b);
 	std::uniform_real_distribution<float> s_dist_select(m_options.setup_time.a, m_options.setup_time.b);
@@ -198,9 +212,7 @@ void DefaultGenerator::generate_normal(std::mt19937_64& gen) const {
 		const size_t product_types = product_type_count_dist(gen);
 		FFS_ASSERT(product_types > 0, "Sorry, was too lazy to handle it, make sure product-types.min > 0");
 		std::uniform_int_distribution<uint32_t> prod_type_dist(0, product_types - 1);
-		const size_t order_count = order_count_dist(gen);
-		FFS_ASSERT(order_count > 0, "Sorry, was too lazy to handle it, make sure orders.min > 0");
-		std::uniform_int_distribution<uint32_t> order_dist(0, order_count - 1);
+		const size_t order_count = job_count_dist(gen);
 		std::vector<Order> orders;
 		orders.reserve(order_count);
 		for (size_t i = 0; i < order_count; i++) {
@@ -209,23 +221,24 @@ void DefaultGenerator::generate_normal(std::mt19937_64& gen) const {
 				.release = release_dist(gen),
 				.due = due_date_dist(gen),
 				.weight = static_cast<float>(weight_dist(gen)),
+				.size = bulk_order_chance(gen) < m_options.bulk_order_contribution
+					? bulk_order_size_dist(gen)
+					: 1,
 			});
 		}
 
-		uint32_t job_count = job_count_dist(gen);
-		constraint(job_count, m_options.job_count);
+		const uint32_t job_count = static_cast<uint32_t>(order_count);
 		sl::JobBuffer job_buffer(production_line.stage_count(), job_count);
-		for (size_t i = 0; i < job_count; i++) {
-			const Order& order = orders[order_dist(gen)];
+		for (size_t i = 0; const Order& order : orders) {
 			sl::TaskBuffer task_buffer(production_line.stage_count());
 			for (size_t j = 0; j < production_line.stage_count(); j++) {
 				float processing_time = p_dist(gen);
 				float setup_time = s_dist(gen);
 				constraint(processing_time, m_options.processing_time);
 				constraint(setup_time, m_options.setup_time);
-				task_buffer.add(processing_time, setup_time, order.family_name);
+				task_buffer.add(processing_time * order.size, setup_time, order.family_name);
 			}
-			job_buffer.push(std::format("J{}", i), order.release, order.due, task_buffer.tasks(), order.weight);
+			job_buffer.push(std::format("Order #{}", i++), order.release, order.due, task_buffer.tasks(), order.weight);
 		}
 
 		sl::FlexibleFlowShop ffshop(std::move(production_line), std::move(job_buffer));

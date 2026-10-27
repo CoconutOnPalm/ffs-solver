@@ -8,15 +8,16 @@
     "max": 4
   },
   "jobs": {
+    "min": 50,
+    "max": 100
+  },
+  "bulk-order-size": {
     "min": 10,
     "max": 50
   },
-  "orders": {
-    "min": 5,
-    "max": 30
-  },
+  "bulk-order-contribution": 0.5,
   "product-types": {
-    "min": 4,
+    "min": 10,
     "max": 20
   },
   "machine-speed": {
@@ -29,14 +30,14 @@
   },
   "setup-time": {
     "min": 0.0,
-    "max": 50.0
+    "max": 100.0
   },
   "release-date": {
     "min": 0.0,
-    "max": 250.0
+    "max": 2000.0
   },
   "due-date": {
-    "min": 100000000.0,
-    "max": 100000000.0
+    "min": 2000.0,
+    "max": 30000.0
   }
 }

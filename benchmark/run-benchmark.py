@@ -30,22 +30,20 @@ BENCHMARK_OPTIONS = {
         ("wlpt", ("wlpt",)),
     ),
     "improve": (
-        ("none", ("none",)),
-        # (
-        #     "local-search",
-        #     (
-        #         "local-search",
-        #         "{neighborhood}",
-        #         "1000",
-        #         "20",
-        #         "{tardiness_weight}",
-        #         "{makespan_weight}",
-        #     ),
-        # ),
+        ("none", ()),
+        (
+            "local-search",
+            (
+                "{neighborhood}",
+                "1000",
+                "20",
+                "{tardiness_weight}",
+                "{makespan_weight}",
+            ),
+        ),
         (
             "tabu-search",
             (
-                "tabu-search",
                 "{neighborhood}",
                 "1000",
                 "20",
@@ -57,7 +55,6 @@ BENCHMARK_OPTIONS = {
         (
             "sim-annealing",
             (
-                "sim-annealing",
                 "{neighborhood}",
                 "1000",
                 "20",
@@ -134,16 +131,42 @@ def _format_setup(
     return tuple(argument.format(**values) for argument in setup)
 
 
-def build_configurations(target: str) -> list[SolverConfiguration]:
+def _benchmark_option_names() -> list[tuple[str, str]]:
+    return [
+        (category, option[0] if category != "neighborhoods" else option)
+        for category, options in BENCHMARK_OPTIONS.items()
+        for option in options
+    ]
+
+
+def build_configurations(
+    target: str,
+    excluded_options: set[tuple[str, str]] | None = None,
+) -> list[SolverConfiguration]:
     if target not in TARGET_WEIGHTS:
         raise ValueError(f"Unsupported target: {target}")
 
+    excluded_options = excluded_options or set()
+    dispatch_options = tuple(
+        option
+        for option in BENCHMARK_OPTIONS["dispatch"]
+        if ("dispatch", option[0]) not in excluded_options
+    )
+    improve_options = tuple(
+        option
+        for option in BENCHMARK_OPTIONS["improve"]
+        if ("improve", option[0]) not in excluded_options
+    )
     configurations = []
     for (algorithm, dispatch_setup), (heuristic, improve_setup) in product(
-        BENCHMARK_OPTIONS["dispatch"], BENCHMARK_OPTIONS["improve"]
+        dispatch_options, improve_options
     ):
         neighborhoods = (
-            BENCHMARK_OPTIONS["neighborhoods"]
+            tuple(
+                neighborhood
+                for neighborhood in BENCHMARK_OPTIONS["neighborhoods"]
+                if ("neighborhood", neighborhood) not in excluded_options
+            )
             if "{neighborhood}" in improve_setup
             else (None,)
         )
@@ -218,9 +241,7 @@ def run_case(
         result_file = temporary_path / "result.json"
         command = [
             str(solver),
-            str(input_file),
             "-d",
-            configuration.algorithm,
             *configuration.dispatch_args,
             "-i",
             configuration.heuristic,
@@ -230,6 +251,7 @@ def run_case(
             "--result-file",
             str(result_file),
             "--quiet",
+            str(input_file),
         ]
         started = perf_counter()
         completed = subprocess.run(command, capture_output=True, text=True, check=False)
@@ -341,7 +363,24 @@ def parse_arguments(arguments: Sequence[str] | None = None) -> argparse.Namespac
         default="Cmax",
         help="objective optimized by improvement heuristics (default: Cmax)",
     )
-    return parser.parse_args(arguments)
+    exclusion_destinations = []
+    for category, name in _benchmark_option_names():
+        option_name = f"Wno-{category}-{name}"
+        destination = f"exclude_{category}_{name.replace('-', '_')}"
+        parser.add_argument(
+            f"-{option_name}",
+            action="store_true",
+            dest=destination,
+            help=f"exclude {category} option '{name}' from the benchmark",
+        )
+        exclusion_destinations.append((category, name, destination))
+    parsed_arguments = parser.parse_args(arguments)
+    parsed_arguments.excluded_options = {
+        (category, name)
+        for category, name, destination in exclusion_destinations
+        if getattr(parsed_arguments, destination)
+    }
+    return parsed_arguments
 
 
 def main(arguments: Sequence[str] | None = None) -> None:
@@ -349,7 +388,7 @@ def main(arguments: Sequence[str] | None = None) -> None:
     if not options.solver.is_file():
         raise ValueError(f"Solver executable does not exist: {options.solver}")
     tests = discover_tests(options.dataset_dir)
-    configurations = build_configurations(options.target)
+    configurations = build_configurations(options.target, options.excluded_options)
     benchmark_cases = run_benchmarks(
         options.solver, options.dataset_dir, tests, configurations
     )

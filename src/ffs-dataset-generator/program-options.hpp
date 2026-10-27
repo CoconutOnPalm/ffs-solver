@@ -9,7 +9,8 @@ struct ProgramOptions {
 	Range<uint32_t> stage_count {1, 20};
 	Range<uint32_t> machines_per_stage {1, 5};
 	Range<uint32_t> job_count {2, 1000};
-	Range<uint32_t> order_count {2, 1000}; // bundle up jobs into families
+	Range<uint32_t> bulk_order_size {2, 1000};
+	float bulk_order_contribution {0.5f};
 	Range<uint32_t> product_type_count {2, 20};
 	Range<float> machine_speed {1, 50};
 	Range<float> processing_time {0, 100};
