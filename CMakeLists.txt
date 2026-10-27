@@ -7,6 +7,19 @@ include(FetchContent)
 SET(CMAKE_CXX_STANDARD 23)
 SET(FLAGS -O3)
 
+
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+find_package (Git)
+if (GIT_FOUND)
+      message("git found: ${GIT_EXECUTABLE} in version ${GIT_VERSION_STRING}")
+endif (GIT_FOUND)
+execute_process(
+    COMMAND ${GIT_EXECUTABLE} describe --tags --always
+    OUTPUT_VARIABLE GIT_TAG
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+)
+
 add_subdirectory(schedulib)
 
 file(GLOB_RECURSE FFS_SOLVER_SRC src/solver/*.cpp)
@@ -27,6 +40,7 @@ FetchContent_MakeAvailable(argparse nlohmann_json)
 add_executable(ffs-solver ${FFS_SOLVER_SRC})
 target_compile_options(ffs-solver PRIVATE ${FLAGS})
 target_link_libraries(ffs-solver PRIVATE stdc++exp schedulib argparse nlohmann_json::nlohmann_json)
+target_compile_definitions(ffs-solver PUBLIC SOLVER_VERSION="${GIT_TAG}")
 
 add_executable(ffs-dataset-generator ${FFS_DATASET_GENERATOR_SRC})
 target_compile_options(ffs-dataset-generator PRIVATE ${FLAGS})

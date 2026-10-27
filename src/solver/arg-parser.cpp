@@ -29,11 +29,15 @@ static_assert(Describable<LocalSearch>);
 static_assert(Describable<TabuSearch>);
 static_assert(Describable<SimulatedAnnealing>);
 
+#ifndef SOLVER_VERSION
+// this define is just for intellisense to stay quiet, normally SOLVER_VERSION is defined in CMakeLists.txt from git describe --tags --always
+#define SOLVER_VERSION "<undefined>"
+#endif
 
 
 const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 {
-	argparse::ArgumentParser parser("ffs-solver", "0.1");
+	argparse::ArgumentParser parser("ffs-solver", std::format("version {}", SOLVER_VERSION));
 
 	parser.add_argument("file")
 		.help(std::format("input file, could be any of: {}", sl::ExtensionMapper::available()));
@@ -67,7 +71,7 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 	parser.add_argument("-j")
 		.help("number of threads: 0 = `nproc`")
 		.scan<'u', size_t>()
-		.default_value(static_cast<size_t>(1));
+		.default_value(static_cast<size_t>(0));
 
 	parser.add_epilog(std::format("Neighborhoods: {}", HeuristicBase::neighborhood_map
 		| std::views::keys
@@ -85,9 +89,15 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 	m_options.verbose(parser.get<bool>("--verbose"));
 	m_options.quiet(parser.get<bool>("--quiet"));
 
-	size_t num_threads = static_cast<size_t>(parser.get<size_t>("-j"));
-	if (num_threads > std::thread::hardware_concurrency() || num_threads == 0) { num_threads = std::thread::hardware_concurrency(); }
-	sl::options::max_threads = num_threads;
+	if (parser.is_used("-j")) {
+		size_t num_threads = static_cast<size_t>(parser.get<size_t>("-j"));
+		if (num_threads > std::thread::hardware_concurrency() || num_threads == 0) { num_threads = std::thread::hardware_concurrency(); }
+		sl::options::max_threads = num_threads;
+	} else {
+		sl::options::max_threads = 1;
+	}
+
+	FFS_INFO("using {} threads", sl::options::max_threads);
 	
 	return m_options;
 }
