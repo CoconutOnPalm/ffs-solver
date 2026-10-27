@@ -165,7 +165,7 @@ def build_configurations(
             tuple(
                 neighborhood
                 for neighborhood in BENCHMARK_OPTIONS["neighborhoods"]
-                if ("neighborhood", neighborhood) not in excluded_options
+                if ("neighborhoods", neighborhood) not in excluded_options
             )
             if "{neighborhood}" in improve_setup
             else (None,)
@@ -233,6 +233,7 @@ def run_case(
     test_set: str,
     input_file: Path,
     configuration: SolverConfiguration,
+    jobs: tuple[str, ...] | None = None,
 ) -> BenchmarkCase:
     """Run one dataset case and read metrics from the solver's result file."""
     with tempfile.TemporaryDirectory(prefix="ffs-benchmark-") as temporary_directory:
@@ -252,6 +253,11 @@ def run_case(
             str(result_file),
             "--quiet",
             str(input_file),
+            *(
+                ("-j", *jobs)
+                if jobs is not None
+                else ()
+            ),
         ]
         started = perf_counter()
         completed = subprocess.run(command, capture_output=True, text=True, check=False)
@@ -305,14 +311,23 @@ def print_progress(
     input_file: Path,
     configuration: SolverConfiguration,
     started: float,
+    column_widths: tuple[int, int, int, int],
 ) -> None:
     elapsed_seconds = perf_counter() - started
     average_seconds = elapsed_seconds / run_number
     eta_seconds = average_seconds * (total_runs - run_number)
+    dispatch_width, improve_width, neighborhood_width, file_width = column_widths
+    neighborhood = configuration.neighborhood or "none"
+    input_name = f"{test_set}/{input_file.name}"
+    run_number_width = len(str(total_runs))
     print(
-        f"[{run_number}/{total_runs}] ({format_duration(elapsed_seconds)}) "
-        f"ETA {format_duration(eta_seconds)} {configuration.label} "
-        f"{test_set}/{input_file.name}",
+        f"[{run_number:>{run_number_width}}/{total_runs}] "
+        f"({format_duration(elapsed_seconds):>10}) "
+        f"ETA {format_duration(eta_seconds):>10} "
+        f"{configuration.algorithm:>{dispatch_width}} "
+        f"{configuration.heuristic:>{improve_width}} "
+        f"{neighborhood:>{neighborhood_width}} "
+        f"{input_name:>{file_width}}",
         flush=True,
     )
 
@@ -322,10 +337,29 @@ def run_benchmarks(
     dataset_directory: Path,
     tests: list[tuple[str, Path]],
     configurations: list[SolverConfiguration],
+    jobs: tuple[str, ...] | None = None,
 ) -> list[BenchmarkCase]:
     total_runs = len(tests) * len(configurations)
     benchmark_cases: list[BenchmarkCase] = []
     benchmark_started = perf_counter()
+    column_widths = (
+        max(
+            (len(configuration.algorithm) for configuration in configurations),
+            default=0,
+        ),
+        max(
+            (len(configuration.heuristic) for configuration in configurations),
+            default=0,
+        ),
+        max(
+            (len(configuration.neighborhood or "none") for configuration in configurations),
+            default=0,
+        ),
+        max(
+            (len(f"{test_set}/{input_file.name}") for test_set, input_file in tests),
+            default=0,
+        ),
+    )
     for run_number, (test_set, input_file, configuration) in enumerate(
         (
             (test_set, input_file, configuration)
@@ -335,10 +369,23 @@ def run_benchmarks(
         start=1,
     ):
         benchmark_cases.append(
-            run_case(solver, dataset_directory, test_set, input_file, configuration)
+            run_case(
+                solver,
+                dataset_directory,
+                test_set,
+                input_file,
+                configuration,
+                jobs,
+            )
         )
         print_progress(
-            run_number, total_runs, test_set, input_file, configuration, benchmark_started
+            run_number,
+            total_runs,
+            test_set,
+            input_file,
+            configuration,
+            benchmark_started,
+            column_widths,
         )
     return benchmark_cases
 
@@ -363,6 +410,15 @@ def parse_arguments(arguments: Sequence[str] | None = None) -> argparse.Namespac
         default="Cmax",
         help="objective optimized by improvement heuristics (default: Cmax)",
     )
+    parser.add_argument(
+        "-j",
+        nargs="?",
+        const=(),
+        default=None,
+        dest="jobs",
+        metavar="ARG",
+        help="pass -j to the solver, optionally with its following argument",
+    )
     exclusion_destinations = []
     for category, name in _benchmark_option_names():
         option_name = f"Wno-{category}-{name}"
@@ -375,6 +431,8 @@ def parse_arguments(arguments: Sequence[str] | None = None) -> argparse.Namespac
         )
         exclusion_destinations.append((category, name, destination))
     parsed_arguments = parser.parse_args(arguments)
+    if isinstance(parsed_arguments.jobs, str):
+        parsed_arguments.jobs = (parsed_arguments.jobs,)
     parsed_arguments.excluded_options = {
         (category, name)
         for category, name, destination in exclusion_destinations
@@ -390,7 +448,11 @@ def main(arguments: Sequence[str] | None = None) -> None:
     tests = discover_tests(options.dataset_dir)
     configurations = build_configurations(options.target, options.excluded_options)
     benchmark_cases = run_benchmarks(
-        options.solver, options.dataset_dir, tests, configurations
+        options.solver,
+        options.dataset_dir,
+        tests,
+        configurations,
+        options.jobs,
     )
     write_results(
         options.output,
