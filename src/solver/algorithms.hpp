@@ -53,7 +53,7 @@ public:
 	constexpr virtual size_t opt_argc() const override { return 3; }
 
 	constexpr static std::string_view description() {
-		return "bpss [safety-factor] [K1]    // the BPSS algorithm";
+		return "bpss [safety-factor] [K1] [K2] // the BPSS algorithm";
 	}
 };
 
@@ -78,7 +78,7 @@ public:
 	constexpr virtual size_t opt_argc() const override { return 1; }
 
 	constexpr static std::string_view description() {
-		return "rand [seed]                  // random order";
+		return "rand [seed]                    // random order";
 	}
 };
 
@@ -95,7 +95,7 @@ public:
 	}
 
 	constexpr static std::string_view description() {
-		return "erd                          // earliest release date first";
+		return "erd                            // earliest release date first";
 	}
 };
 class EDD : public DispatchBase {
@@ -111,7 +111,7 @@ public:
 	}
 
 	constexpr static std::string_view description() {
-		return "edd                          // earliest due date first";
+		return "edd                            // earliest due date first";
 	}
 };
 class WSPT : public DispatchBase {
@@ -127,7 +127,7 @@ public:
 	}
 
 	constexpr static std::string_view description() {
-		return "wspt                         // weighted shortest processing time";
+		return "wspt                           // weighted shortest processing time";
 	}
 };
 class WLPT : public DispatchBase {
@@ -143,7 +143,7 @@ public:
 	}
 
 	constexpr static std::string_view description() {
-		return "wlpt                         // weighted longest processing time";
+		return "wlpt                           // weighted longest processing time";
 	}
 };
 

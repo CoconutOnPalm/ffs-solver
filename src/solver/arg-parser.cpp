@@ -47,7 +47,7 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 	parser.add_argument("-d", "--dispatch")
 		.help(std::format("algorithm used for getting the initial solution\n{}\n", 
 			join_descriptions<BPSS, RandomOrder, ERD, EDD, WSPT, WLPT>()))
-		.default_value(std::vector<std::string>{"bpss", "2.0"})
+		.default_value(std::vector<std::string>{"bpss"})
 		.nargs(argparse::nargs_pattern::at_least_one);
 
 	parser.add_argument("-i", "--improve")
