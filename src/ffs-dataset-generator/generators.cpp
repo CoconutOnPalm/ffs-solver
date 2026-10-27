@@ -42,8 +42,8 @@ void SimpleGenerator::generate_uniform(std::mt19937_64& gen) const {
 
 void SimpleGenerator::generate_normal(std::mt19937_64& gen) const {
 	std::uniform_int_distribution<uint32_t> prod_line_size_dist(m_options.stage_count.a, m_options.stage_count.b);
-	std::uniform_int_distribution<uint32_t> stage_size_dist_select(m_options.machines_per_stage.a, m_options.machines_per_stage.b);
-	std::uniform_real_distribution<float> machine_speed_dist_select(m_options.machine_speed.a, m_options.machine_speed.b);
+	std::uniform_int_distribution<uint32_t> stage_size_dist(m_options.machines_per_stage.a, m_options.machines_per_stage.b);
+	std::uniform_real_distribution<float> machine_speed_dist(m_options.machine_speed.a, m_options.machine_speed.b);
 	std::uniform_int_distribution<uint32_t> job_count_dist(m_options.job_count.a, m_options.job_count.b);
 	std::uniform_real_distribution<float> p_dist_select(m_options.processing_time.a, m_options.processing_time.b);
 	std::uniform_real_distribution<float> s_dist_select(m_options.setup_time.a, m_options.setup_time.b);
@@ -51,10 +51,6 @@ void SimpleGenerator::generate_normal(std::mt19937_64& gen) const {
 	std::uniform_real_distribution<float> due_date_dist{m_options.due_date.a, m_options.due_date.b};
 
 	constexpr double variance = 2.0;
-	std::normal_distribution stage_size_dist(static_cast<double>(stage_size_dist_select(gen)), variance);
-	std::normal_distribution machine_speed_dist(static_cast<double>(machine_speed_dist_select(gen)), variance);
-	std::normal_distribution p_dist(static_cast<double>(p_dist_select(gen)), variance);
-	std::normal_distribution s_dist(static_cast<double>(s_dist_select(gen)), variance);
 	
 	for (size_t k = 0; k < m_options.n_cases; k++) {
 		sl::ProductionLine production_line;
@@ -79,6 +75,8 @@ void SimpleGenerator::generate_normal(std::mt19937_64& gen) const {
 		for (size_t i = 0; i < job_count; i++) {
 			sl::TaskBuffer task_buffer(production_line.stage_count());
 			for (size_t j = 0; j < production_line.stage_count(); j++) {
+				std::normal_distribution p_dist(static_cast<double>(p_dist_select(gen)), variance);
+				std::normal_distribution s_dist(static_cast<double>(s_dist_select(gen)), variance);
 				float p = p_dist(gen);
 				float s = s_dist(gen);
 				constraint(p, m_options.processing_time);
@@ -174,8 +172,8 @@ void DefaultGenerator::generate_uniform(std::mt19937_64& gen) const {
 
 void DefaultGenerator::generate_normal(std::mt19937_64& gen) const {
 	std::uniform_int_distribution<uint32_t> prod_line_size_dist(m_options.stage_count.a, m_options.stage_count.b);
-	std::uniform_int_distribution<uint32_t> stage_size_dist_select(m_options.machines_per_stage.a, m_options.machines_per_stage.b);
-	std::uniform_real_distribution<float> machine_speed_dist_select(m_options.machine_speed.a, m_options.machine_speed.b);
+	std::uniform_int_distribution<uint32_t> stage_size_dist(m_options.machines_per_stage.a, m_options.machines_per_stage.b);
+	std::uniform_real_distribution<float> machine_speed_dist(m_options.machine_speed.a, m_options.machine_speed.b);
 	std::uniform_int_distribution<uint32_t> job_count_dist(m_options.job_count.a, m_options.job_count.b);
 	std::uniform_int_distribution<uint32_t> bulk_order_size_dist(m_options.bulk_order_size.a, m_options.bulk_order_size.b);
 	std::uniform_real_distribution<float> bulk_order_chance(0.f, 1.f);
@@ -187,10 +185,6 @@ void DefaultGenerator::generate_normal(std::mt19937_64& gen) const {
 	std::uniform_int_distribution<uint32_t> weight_dist{m_options.weight.a, m_options.weight.b};
 
 	constexpr double variance = 2.0;
-	std::normal_distribution stage_size_dist(static_cast<double>(stage_size_dist_select(gen)), variance);
-	std::normal_distribution machine_speed_dist(static_cast<double>(machine_speed_dist_select(gen)), variance);
-	std::normal_distribution p_dist(static_cast<double>(p_dist_select(gen)), variance);
-	std::normal_distribution s_dist(static_cast<double>(s_dist_select(gen)), variance);
 
 	for (size_t k = 0; k < m_options.n_cases; k++) {
 		sl::ProductionLine production_line;
@@ -230,6 +224,8 @@ void DefaultGenerator::generate_normal(std::mt19937_64& gen) const {
 		const uint32_t job_count = static_cast<uint32_t>(order_count);
 		sl::JobBuffer job_buffer(production_line.stage_count(), job_count);
 		for (size_t i = 0; const Order& order : orders) {
+			std::normal_distribution p_dist(static_cast<double>(p_dist_select(gen)), variance);
+			std::normal_distribution s_dist(static_cast<double>(s_dist_select(gen)), variance);
 			sl::TaskBuffer task_buffer(production_line.stage_count());
 			for (size_t j = 0; j < production_line.stage_count(); j++) {
 				float processing_time = p_dist(gen);
