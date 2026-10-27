@@ -157,15 +157,16 @@ protected:
 public:
 	const inline static std::map<std::string, sl::Neighborhood> neighborhood_map = {
 		{"complete", sl::Neighborhood::Complete},
+		{"CT", sl::Neighborhood::CT},
 		{"N5", sl::Neighborhood::N5},
-		{"CET", sl::Neighborhood::CET},
+		{"CET", sl::Neighborhood::CET}, // = N5
 		{"ECET", sl::Neighborhood::ECET},
 		{"ICT", sl::Neighborhood::ICT},
 		{"CE3P", sl::Neighborhood::CE3P},
 		{"adjacent", sl::Neighborhood::Adjacent},
 	};
 
-	HeuristicBase() = default;
+	HeuristicBase(const std::string_view name) : m_name{name} {}
 	virtual ~HeuristicBase() = default;
 
 	virtual void improve(sl::Schedule& schedule) const = 0;
@@ -188,7 +189,7 @@ protected:
 
 class NoImprovement : public HeuristicBase {
 public:
-	NoImprovement(const std::span<const std::string>) {};
+	NoImprovement(const std::span<const std::string>) : HeuristicBase{"none"} {};
 	virtual ~NoImprovement() = default;
 	virtual void improve(sl::Schedule& schedule) const override {
 		// noop
@@ -209,7 +210,8 @@ class LocalSearch : public HeuristicBase {
 	double m_makespan_weight{0.5};
 public:
 	// args: neighborhood, max iterations, stagnation tolerance, [tardiness w], [makespan w]
-	LocalSearch(const std::span<const std::string> args) {
+	LocalSearch(const std::span<const std::string> args)
+		: HeuristicBase{"local search"} {
 		if (args.size() < argc() || args.size() > argc() + opt_argc()) {	
 			throw std::runtime_error(std::format("local search: invalid number of arguments. Required {}, got {}", argc(), args.size()));
 		}
@@ -245,7 +247,8 @@ class TabuSearch : public HeuristicBase {
 	double m_makespan_weight{0.5};
 public:
 	// args: neighborhood, max iterations, stagnation tolerance, tabu size, [tardiness w], [makespan w]
-	TabuSearch(const std::span<const std::string> args) {
+	TabuSearch(const std::span<const std::string> args)
+		: HeuristicBase{"tabu search"} {
 		if (args.size() < argc() || args.size() > argc() + opt_argc()) {	
 			throw std::runtime_error(std::format("tabu search: invalid number of arguments. Required {}, got {}", argc(), args.size()));
 		}
@@ -284,7 +287,8 @@ class SimulatedAnnealing : public HeuristicBase {
 	double m_makespan_weight{0.5};
 public:
 	// args: neighborhood, max iterations, stagnation tolerance, initial temperature, cooling coefficient, [rng seed], [tardiness w], [makespan w]
-	SimulatedAnnealing(const std::span<const std::string> args) {
+	SimulatedAnnealing(const std::span<const std::string> args)
+		: HeuristicBase{"simulated annealing"} {
 		if (args.size() < argc() || args.size() > argc() + opt_argc()) {	
 			throw std::runtime_error(std::format("simulated annealing: invalid number of arguments. Required {}, got {}", argc(), args.size()));
 		}
