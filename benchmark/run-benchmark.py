@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+
+# ngl this one is vibed
 """Run ffs-solver for a configurable matrix of dataset and solver settings."""
 
 from __future__ import annotations
@@ -76,31 +78,26 @@ TARGET_WEIGHTS = {
 
 @dataclass(frozen=True)
 class SolverConfiguration:
-    algorithm: str
+    dispatch: str
     dispatch_args: tuple[str, ...]
-    heuristic: str
+    improve: str
     improve_args: tuple[str, ...]
     neighborhood: str | None
 
     @property
     def label(self) -> str:
-        return f"{self.algorithm}/{self.heuristic}/{self.neighborhood or 'none'}"
+        return f"{self.dispatch}/{self.improve}/{self.neighborhood or 'none'}"
 
 
 @dataclass(frozen=True)
 class BenchmarkCase:
     test_set: str
     test_name: str
-    input_file: str
-    dispatch_algorithm: str
-    dispatch_setup: str
-    improve_algorithm: str
-    improve_setup: str
+    dispatch: str
+    improve: str
     neighborhood: str | None
     initial_makespan: float
     initial_tardiness: float
-    improved_makespan: float
-    improved_tardiness: float
     makespan: float
     tardiness: float
     computing_time_seconds: float
@@ -173,9 +170,9 @@ def build_configurations(
         for neighborhood in neighborhoods:
             configurations.append(
                 SolverConfiguration(
-                    algorithm=algorithm,
+                    dispatch=algorithm,
                     dispatch_args=dispatch_setup,
-                    heuristic=heuristic,
+                    improve=heuristic,
                     improve_args=_format_setup(improve_setup, neighborhood, target),
                     neighborhood=neighborhood,
                 )
@@ -213,9 +210,7 @@ def read_solver_result(result_file: Path, input_file: Path) -> dict[str, Any]:
         raise ValueError(f"Could not read solver result for {input_file}: {error}") from error
     required = (
         "dispatch algorithm",
-        "dispatch setup",
         "improve algorithm",
-        "improve setup",
         "initial_makespan",
         "initial_tardiness",
         "improved makespan",
@@ -245,7 +240,7 @@ def run_case(
             "-d",
             *configuration.dispatch_args,
             "-i",
-            configuration.heuristic,
+            configuration.improve,
             *configuration.improve_args,
             "-o",
             str(schedule_output),
@@ -278,16 +273,11 @@ def run_case(
     return BenchmarkCase(
         test_set=test_set,
         test_name=input_file.name,
-        input_file=input_file.relative_to(dataset_directory).as_posix(),
-        dispatch_algorithm=str(result["dispatch algorithm"]),
-        dispatch_setup=str(result["dispatch setup"]),
-        improve_algorithm=str(result["improve algorithm"]),
-        improve_setup=str(result["improve setup"]),
+        dispatch=str(result["dispatch algorithm"]),
+        improve=str(result["improve algorithm"]),
         neighborhood=configuration.neighborhood,
         initial_makespan=initial_makespan,
         initial_tardiness=initial_tardiness,
-        improved_makespan=improved_makespan,
-        improved_tardiness=improved_tardiness,
         makespan=improved_makespan,
         tardiness=improved_tardiness,
         computing_time_seconds=computing_time_seconds,
@@ -324,8 +314,8 @@ def print_progress(
         f"[{run_number:>{run_number_width}}/{total_runs}] "
         f"({format_duration(elapsed_seconds):>10}) "
         f"ETA {format_duration(eta_seconds):>10} "
-        f"{configuration.algorithm:>{dispatch_width}} "
-        f"{configuration.heuristic:>{improve_width}} "
+        f"{configuration.dispatch:>{dispatch_width}} "
+        f"{configuration.improve:>{improve_width}} "
         f"{neighborhood:>{neighborhood_width}} "
         f"{input_name:>{file_width}}",
         flush=True,
@@ -344,11 +334,11 @@ def run_benchmarks(
     benchmark_started = perf_counter()
     column_widths = (
         max(
-            (len(configuration.algorithm) for configuration in configurations),
+            (len(configuration.dispatch) for configuration in configurations),
             default=0,
         ),
         max(
-            (len(configuration.heuristic) for configuration in configurations),
+            (len(configuration.improve) for configuration in configurations),
             default=0,
         ),
         max(
@@ -457,7 +447,7 @@ def main(arguments: Sequence[str] | None = None) -> None:
     write_results(
         options.output,
         BenchmarkRun(
-            schema_version=3,
+            schema_version=4,
             started_at_utc=datetime.now(timezone.utc).isoformat(),
             solver=str(options.solver),
             dataset_directory=str(options.dataset_dir),
