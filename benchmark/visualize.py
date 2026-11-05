@@ -176,11 +176,11 @@ def plot_comparison(
     figure, axis = plt.subplots(figsize=(11, 6) if not horizontal else (11, 8))
     metric_labels = {
         "score": "score",
-        "relative_score": "improvement vs rand/none (%)",
+        "relative_score": "improvement",
         "makespan": "makespan",
         "tardiness": "tardiness",
-        "relative_makespan": "improvement in makespan vs rand/none (%)",
-        "relative_tardiness": "improvement in tardiness vs rand/none (%)",
+        "relative_makespan": "improvement in makespan",
+        "relative_tardiness": "improvement in tardiness",
         "initial_makespan": "initial makespan",
         "initial_tardiness": "initial tardiness",
         "computing_time_seconds": "computing time (seconds)",
@@ -338,7 +338,7 @@ def write_spreadsheet(
 ) -> None:
     workbook = Workbook()
     default_sheet = workbook.active
-    workbook.remove(default_sheet)
+    workbook.remove(default_sheet) # type: ignore
     _write_sheet(
         workbook,
         "benchmark_cases",

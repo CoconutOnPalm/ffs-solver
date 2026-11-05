@@ -72,7 +72,7 @@ BENCHMARK_OPTIONS = {
 }
 TARGET_WEIGHTS = {
     "Cmax": ("0.0", "1.0"),
-    "wT": ("1.0", "0.0"),
+    "TWT": ("1.0", "0.0"),
 }
 
 
@@ -87,6 +87,9 @@ class SolverConfiguration:
     @property
     def label(self) -> str:
         return f"{self.dispatch}/{self.improve}/{self.neighborhood or 'none'}"
+
+    def args_str(self) -> str:
+        return f"ffs-solver -d {self.dispatch_args} -i {self.improve_args}"
 
 
 @dataclass(frozen=True)
@@ -139,33 +142,45 @@ def _benchmark_option_names() -> list[tuple[str, str]]:
 def build_configurations(
     target: str,
     excluded_options: set[tuple[str, str]] | None = None,
+    disabled_categories: set[str] | None = None,
 ) -> list[SolverConfiguration]:
     if target not in TARGET_WEIGHTS:
         raise ValueError(f"Unsupported target: {target}")
 
     excluded_options = excluded_options or set()
-    dispatch_options = tuple(
-        option
-        for option in BENCHMARK_OPTIONS["dispatch"]
-        if ("dispatch", option[0]) not in excluded_options
-    )
-    improve_options = tuple(
-        option
-        for option in BENCHMARK_OPTIONS["improve"]
-        if ("improve", option[0]) not in excluded_options
-    )
+    disabled_categories = disabled_categories or set()
+    if "dispatch" in disabled_categories:
+        dispatch_options = (("default", ()),)
+    else:
+        dispatch_options = tuple(
+            option
+            for option in BENCHMARK_OPTIONS["dispatch"]
+            if ("dispatch", option[0]) not in excluded_options
+        )
+    if "improve" in disabled_categories:
+        improve_options = (("default", ()),)
+    else:
+        improve_options = tuple(
+            option
+            for option in BENCHMARK_OPTIONS["improve"]
+            if ("improve", option[0]) not in excluded_options
+        )
     configurations = []
     for (algorithm, dispatch_setup), (heuristic, improve_setup) in product(
         dispatch_options, improve_options
     ):
         neighborhoods = (
-            tuple(
-                neighborhood
-                for neighborhood in BENCHMARK_OPTIONS["neighborhoods"]
-                if ("neighborhoods", neighborhood) not in excluded_options
+            ("N5",)
+            if "neighborhoods" in disabled_categories
+            else (
+                tuple(
+                    neighborhood
+                    for neighborhood in BENCHMARK_OPTIONS["neighborhoods"]
+                    if ("neighborhoods", neighborhood) not in excluded_options
+                )
+                if "{neighborhood}" in improve_setup
+                else (None,)
             )
-            if "{neighborhood}" in improve_setup
-            else (None,)
         )
         for neighborhood in neighborhoods:
             configurations.append(
@@ -233,17 +248,19 @@ def run_case(
     """Run one dataset case and read metrics from the solver's result file."""
     with tempfile.TemporaryDirectory(prefix="ffs-benchmark-") as temporary_directory:
         temporary_path = Path(temporary_directory)
-        schedule_output = temporary_path / "schedule.yaml"
         result_file = temporary_path / "result.json"
         command = [
             str(solver),
-            "-d",
-            *configuration.dispatch_args,
-            "-i",
-            configuration.improve,
-            *configuration.improve_args,
-            "-o",
-            str(schedule_output),
+            *(
+                ("-d", *configuration.dispatch_args)
+                if configuration.dispatch != "default"
+                else ()
+            ),
+            *(
+                ("-i", configuration.improve, *configuration.improve_args)
+                if configuration.improve != "default"
+                else ()
+            ),
             "--result-file",
             str(result_file),
             "--quiet",
@@ -255,6 +272,7 @@ def run_case(
             ),
         ]
         started = perf_counter()
+        # print(f"calling: {command}")
         completed = subprocess.run(command, capture_output=True, text=True, check=False)
         computing_time_seconds = perf_counter() - started
         if completed.returncode != 0:
@@ -389,7 +407,8 @@ def write_results(output_file: Path, benchmark_run: BenchmarkRun) -> None:
 
 def parse_arguments(arguments: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Benchmark ffs-solver against every YAML dataset case."
+        description="Benchmark ffs-solver against every YAML dataset case.",
+        allow_abbrev=False,
     )
     parser.add_argument("--solver", type=Path, default=DEFAULT_SOLVER)
     parser.add_argument("--dataset-dir", type=Path, default=DEFAULT_DATASET_DIRECTORY)
@@ -409,7 +428,22 @@ def parse_arguments(arguments: Sequence[str] | None = None) -> argparse.Namespac
         metavar="ARG",
         help="pass -j to the solver, optionally with its following argument",
     )
-    exclusion_destinations = []
+    category_exclusion_destinations = []
+    exclusion_options = []
+    for category in BENCHMARK_OPTIONS:
+        destination = f"exclude_{category}"
+        parser.add_argument(
+            f"-Wno-{category}",
+            action="store_true",
+            dest=destination,
+            help=f"exclude all {category} options from the benchmark",
+        )
+        category_exclusion_destinations.append((category, destination))
+        exclusion_options.extend(
+            (category, name, destination)
+            for option_category, name in _benchmark_option_names()
+            if option_category == category
+        )
     for category, name in _benchmark_option_names():
         option_name = f"Wno-{category}-{name}"
         destination = f"exclude_{category}_{name.replace('-', '_')}"
@@ -419,13 +453,18 @@ def parse_arguments(arguments: Sequence[str] | None = None) -> argparse.Namespac
             dest=destination,
             help=f"exclude {category} option '{name}' from the benchmark",
         )
-        exclusion_destinations.append((category, name, destination))
+        exclusion_options.append((category, name, destination))
     parsed_arguments = parser.parse_args(arguments)
     if isinstance(parsed_arguments.jobs, str):
         parsed_arguments.jobs = (parsed_arguments.jobs,)
     parsed_arguments.excluded_options = {
         (category, name)
-        for category, name, destination in exclusion_destinations
+        for category, name, destination in exclusion_options
+        if getattr(parsed_arguments, destination)
+    }
+    parsed_arguments.disabled_categories = {
+        category
+        for category, destination in category_exclusion_destinations
         if getattr(parsed_arguments, destination)
     }
     return parsed_arguments
@@ -436,7 +475,11 @@ def main(arguments: Sequence[str] | None = None) -> None:
     if not options.solver.is_file():
         raise ValueError(f"Solver executable does not exist: {options.solver}")
     tests = discover_tests(options.dataset_dir)
-    configurations = build_configurations(options.target, options.excluded_options)
+    configurations = build_configurations(
+        options.target,
+        options.excluded_options,
+        options.disabled_categories,
+    )
     benchmark_cases = run_benchmarks(
         options.solver,
         options.dataset_dir,
