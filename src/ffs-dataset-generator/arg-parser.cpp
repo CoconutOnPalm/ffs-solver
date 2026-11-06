@@ -13,6 +13,9 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 		.help("number of generated cases")
 		.scan<'u', size_t>()
 		.required();
+	parser.add_argument("-j", "--jobs")
+		.help("number of generated jobs (this overrides config's \"jobs\" field)")
+		.scan<'u', uint32_t>();
 	parser.add_argument("--config")
 		.help("JSON configuration file")
 		.required();
@@ -46,13 +49,25 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 
 	config_range(config, "stages", m_options.stage_count);
 	config_range(config, "machines-per-stage", m_options.machines_per_stage);
-	config_range(config, "jobs", m_options.job_count);
 	config_range(config, "bulk-order-size", m_options.bulk_order_size);
+	config_range(config, "jobs", m_options.job_count);
 	config_range(config, "product-types", m_options.product_type_count);
 	config_range(config, "machine-speed", m_options.machine_speed);
 	config_range(config, "processing-time", m_options.processing_time);
 	config_range(config, "setup-time", m_options.setup_time);
+	config_range(config, "release-date", m_options.release_date);
+	config_range(config, "due-date", m_options.due_date);
 	// TODO: add weight
+
+	// override some properties
+	if (parser.is_used("--jobs")) {
+		const uint32_t job_count = parser.get<uint32_t>("--jobs");
+		const float avg_p = (m_options.processing_time.b - m_options.processing_time.a) / 2.f;
+		const float cmax_estimate = job_count * avg_p;
+		m_options.job_count = {job_count, job_count};
+		m_options.due_date = {cmax_estimate, 2 * cmax_estimate};
+		m_options.release_date = {0, cmax_estimate};
+	}
 
 	return m_options;
 }
