@@ -16,8 +16,9 @@ struct ProgramOptions {
 	Range<float> processing_time {0, 100};
 	Range<float> setup_time {0, 10};
 	Range<float> release_date {0, 200};
-	Range<float> due_date {200, 1000};
 	Range<uint32_t> weight {1, 3};
+	float no_setup_chance{0.1f};
+	float deadline_safety_factor{3.f};
 	uint64_t rng_seed {0};
 	std::filesystem::path dataset_dir {"ffs-dataset"};
 	std::string generator;

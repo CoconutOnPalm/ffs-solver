@@ -1,21 +1,21 @@
 {
   "stages": {
-    "min": 10,
-    "max": 30
+    "min": 3,
+    "max": 20
   },
   "machines-per-stage": {
     "min": 1,
     "max": 4
   },
   "jobs": {
-    "min": 1000,
-    "max": 3000
+    "min": 50,
+    "max": 100
   },
   "bulk-order-size": {
     "min": 10,
-    "max": 50
+    "max": 200
   },
-  "bulk-order-contribution": 0.5,
+  "bulk-order-contribution": 0.0,
   "product-types": {
     "min": 10,
     "max": 20
@@ -29,15 +29,13 @@
     "max": 50.0
   },
   "setup-time": {
-    "min": 0.0,
-    "max": 100.0
+    "min": 50,
+    "max": 500.0
   },
   "release-date": {
     "min": 0.0,
     "max": 2000.0
   },
-  "due-date": {
-    "min": 2000.0,
-    "max": 30000.0
-  }
+  "deadline-safety-factor": 1.5,
+  "no-setup-chance": 0.5
 }

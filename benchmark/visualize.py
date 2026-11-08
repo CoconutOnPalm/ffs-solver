@@ -398,15 +398,15 @@ def create_charts(
     for comparison_name, x_key, series_key in comparisons:
         for test_set in test_sets:
             for value_key in (
-                "score",
-                "relative_score",
+                # "score",
+                # "relative_score",
                 "relative_makespan",
                 "relative_tardiness",
-                "initial_makespan",
-                "initial_tardiness",
-                "makespan",
-                "tardiness",
-                "computing_time_seconds",
+                # "initial_makespan",
+                # "initial_tardiness",
+                # "makespan",
+                # "tardiness",
+                # "computing_time_seconds",
             ):
                 plot_comparison(
                     cases,

@@ -27,8 +27,8 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 		.flag()
 		.default_value(false);
 	parser.add_argument("-g", "--generator")
-		.help("Dataset generator. Available: 'simple', 'default'")
-		.choices("simple", "default")
+		.help("Dataset generator. Available: 'default'")
+		.choices("default")
 		.default_value("default");
 
 	parser.parse_args(argc, argv);
@@ -56,17 +56,14 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 	config_range(config, "processing-time", m_options.processing_time);
 	config_range(config, "setup-time", m_options.setup_time);
 	config_range(config, "release-date", m_options.release_date);
-	config_range(config, "due-date", m_options.due_date);
+	config_value(config, "no-setup-chance", m_options.no_setup_chance);
+	config_value(config, "deadline-safety-factor", m_options.deadline_safety_factor);
 	// TODO: add weight
 
 	// override some properties
 	if (parser.is_used("--jobs")) {
-		const uint32_t job_count = parser.get<uint32_t>("--jobs");
-		const float avg_p = (m_options.processing_time.b - m_options.processing_time.a) / 2.f;
-		const float cmax_estimate = job_count * avg_p;
+		const uint32_t job_count = parser.get<uint32_t>("--jobs");;
 		m_options.job_count = {job_count, job_count};
-		m_options.due_date = {cmax_estimate, 2 * cmax_estimate};
-		m_options.release_date = {0, cmax_estimate};
 	}
 
 	return m_options;
