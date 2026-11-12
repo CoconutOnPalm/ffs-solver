@@ -1,0 +1,52 @@
+Metadata-Version: 2.4
+Name: ffs-gantt-chart
+Version: 0.1.0
+Summary: Fast SVG visualizer for FFS-Solver schedules
+Requires-Python: >=3.11
+Description-Content-Type: text/markdown
+Requires-Dist: PyYAML>=6.0
+
+# gantt-chart
+
+A lightweight CLI that renders FFS-Solver `ScheduleGraph::dump` output as a
+standalone SVG. It supports YAML, JSON, and TOML input and is designed to
+render schedules with thousands of jobs and up to hundreds of stages without
+building a heavyweight plotting scene.
+
+## Install
+
+From the repository root:
+
+```sh
+python -m pip install ./tools/gantt-chart
+```
+
+Then render a schedule:
+
+```sh
+gantt-chart -i graph.yaml -o graph.svg
+```
+
+For development, install it in editable mode and run the test suite:
+
+```sh
+python -m pip install -e ./tools/gantt-chart
+python -m unittest discover -s tools/gantt-chart/tests
+```
+
+## CLI
+
+```text
+gantt-chart -i <file.yaml/json/toml> -o <file.svg> [--interactive] [--title TEXT]
+```
+
+The x-axis is time. Each machine gets its own lane within its stage; tasks are
+colored consistently by job across stages. Setup and processing intervals
+share a job color, with setup rendered as a lighter segment. Critical tasks
+receive a high-contrast outline and accent, so they remain recognizable among
+large task counts. Hover over tasks for their details.
+
+`--interactive` adds lightweight in-SVG highlighting: hovering a task
+highlights that job across all stages. SVG output includes the original parsed
+schedule in metadata, retaining solver fields for future interactive
+features. No external runtime assets are used.

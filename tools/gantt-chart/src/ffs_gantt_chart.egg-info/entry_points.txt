@@ -1,0 +1,2 @@
+[console_scripts]
+gantt-chart = gantt_chart.cli:main
