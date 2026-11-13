@@ -102,7 +102,7 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 	}
 
 	if (!m_options.verbose()) {
-		FFS_INFO("using {} threads", sl::options::max_threads);
+		FFS_INFO("using {} thread{}", sl::options::max_threads, sl::options::max_threads == 1 ? "" : "s");
 	}
 	
 	return m_options;
