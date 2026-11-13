@@ -97,7 +97,13 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 		sl::options::max_threads = 1;
 	}
 
-	FFS_INFO("using {} threads", sl::options::max_threads);
+	if (m_options.quiet()) {
+		FFS_LOG_LEVEL(LogLevel::Warning);
+	}
+
+	if (!m_options.verbose()) {
+		FFS_INFO("using {} threads", sl::options::max_threads);
+	}
 	
 	return m_options;
 }
