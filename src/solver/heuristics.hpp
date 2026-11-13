@@ -20,6 +20,7 @@ public:
 		{"ECET", sl::Neighborhood::ECET},
 		{"ICT", sl::Neighborhood::ICT},
 		{"CE3P", sl::Neighborhood::CE3P},
+		{"HN5", sl::Neighborhood::HybridN5},
 		{"adjacent", sl::Neighborhood::Adjacent},
 	};
 
