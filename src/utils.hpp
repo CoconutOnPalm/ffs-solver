@@ -48,10 +48,10 @@ inline void constraint(T& variable, const Range<T>& range) {
 	}
 }
 
-
-template <typename T, typename char_T>
-struct std::formatter<Range<T>, char_T> : std::formatter<std::string> {
-	auto format(const Range<T>& range, std::format_context& ctx) const {
-		return std::formatter<std::string>::format(std::format("[{}, {}]", range.a, range.b), ctx);
+template <typename T>
+struct std::formatter<Range<T>> : std::formatter<std::string> {
+	template <typename OutItT>
+	auto format(const Range<T>& range, std::basic_format_context<OutItT, char>& ctx) const {
+		return std::format_to(ctx.out(), "[{}, {}]", range.a, range.b);
 	}
 };
