@@ -8,21 +8,27 @@ TWT_DIR="benchmark/results/dispatch-test/target-TWT"
 for dataset in datasets/*; do
     echo -e "calculating $dataset"
     if [ -d "$dataset" ]; then
-        for dir in $dataset/*; do
-            if [ -d "$dir" ]; then
-                result="${dir//\//-}"
-                ./benchmark/run-benchmark.py \
-                    --dataset-dir "$dir" \
-                    --output "$CMAX_DIR/$dataset/$result.json" \
-                    -Wno-improve \
-                    -j `nproc`
-                ./benchmark/run-benchmark.py \
-                    --dataset-dir "$dir" \
-                    --output "$TWT_DIR/$dataset/$result.json" \
-                    -Wno-improve \
-                    -j `nproc`
+        for jdir in $dataset/*; do
+            if [ -d "$jdir" ]; then
+                for dir in $jdir/*; do
+                    if [ -d "$dir" ]; then
+                        result="${dir//\//-}"
+                        ./benchmark/run-benchmark.py \
+                            --dataset-dir "$dir" \
+                            --output "$CMAX_DIR/$dataset/$result.json" \
+                            -Wno-improve \
+                            -j `nproc`
+                        ./benchmark/run-benchmark.py \
+                            --dataset-dir "$dir" \
+                            --output "$TWT_DIR/$dataset/$result.json" \
+                            -Wno-improve \
+                            -j `nproc`
+                    else
+                        echo -e "$dir not found"
+                    fi
+                done
             else
-                echo -e "$dir not found"
+                echo -e "$jdir not found"
             fi
         done
     else

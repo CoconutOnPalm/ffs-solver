@@ -26,10 +26,10 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 		.help("disable job bundling into families")
 		.flag()
 		.default_value(false);
-	parser.add_argument("-g", "--generator")
-		.help("Dataset generator. Available: 'default'")
-		.choices("default")
-		.default_value("default");
+	parser.add_argument("--dsf")
+		.help("deadline safety factor, determines how loose/tight the due dates are")
+		.scan<'g', float>()
+		.default_value(3.f);
 
 	parser.parse_args(argc, argv);
 
@@ -37,6 +37,7 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 	m_options.n_cases = parser.get<size_t>("-n");
 	m_options.dataset_dir = parser.get("-d");
 	m_options.generator = parser.get("--generator");
+	m_options.deadline_safety_factor = parser.get<float>("--dsf");
 
 	std::ifstream config_file(parser.get("--config"));
 	if (!config_file) {
@@ -57,7 +58,6 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 	config_range(config, "setup-time", m_options.setup_time);
 	config_range(config, "release-date", m_options.release_date);
 	config_value(config, "no-setup-chance", m_options.no_setup_chance);
-	config_value(config, "deadline-safety-factor", m_options.deadline_safety_factor);
 	// TODO: add weight
 
 	// override some properties

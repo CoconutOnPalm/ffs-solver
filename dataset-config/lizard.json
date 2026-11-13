@@ -1,11 +1,11 @@
 {
   "stages": {
-    "min": 12,
-    "max": 12
+    "min": 1,
+    "max": 20
   },
   "machines-per-stage": {
     "min": 1,
-    "max": 1
+    "max": 4
   },
   "jobs": {
     "min": 50,
