@@ -15,11 +15,7 @@ FFSDatasetGenerator::FFSDatasetGenerator(const ProgramOptions& options)
 }
 
 int FFSDatasetGenerator::run() {
-	std::unique_ptr<GeneratorBase> generator;
-	// TODO: make a map once there are more than ??? generators
-	if (m_options.generator == "default") {
-		generator = std::make_unique<DefaultGenerator>(m_options);
-	}
+	std::unique_ptr<GeneratorBase> generator = std::make_unique<DefaultGenerator>(m_options);
 	FFS_ASSERT(generator, "Unknown generator '{}'", m_options.generator);
 
 	std::filesystem::create_directories(m_options.dataset_dir);
