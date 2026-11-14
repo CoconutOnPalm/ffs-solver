@@ -66,6 +66,7 @@ class LocalSearch : public HeuristicBase {
 	size_t m_stagnation_tolerance;
 	double m_tardiness_weight{0.5};
 	double m_makespan_weight{0.5};
+	size_t m_depth{0};
 public:
 	// args: neighborhood, max iterations, stagnation tolerance, [tardiness w], [makespan w]
 	LocalSearch(const std::span<const std::string> args)
@@ -77,22 +78,33 @@ public:
 		m_max_iterations = from_string<size_t>(args[1]);
 		m_stagnation_tolerance = from_string<size_t>(args[2]);
 		if (args.size() >= 4) {
-			m_tardiness_weight = from_string<size_t>(args[3]);
+			m_depth = from_string<size_t>(args[3]);
 		}
 		if (args.size() >= 5) {
-			m_makespan_weight = from_string<size_t>(args[4]);
+			m_tardiness_weight = from_string<double>(args[4]);
 		}
-		m_param_string = std::format("neighborhood={}, max iterations={}, stagnation tolerance={}, TW={}, CW={}", m_neighborhood, m_max_iterations, m_stagnation_tolerance, m_tardiness_weight, m_makespan_weight);
+		if (args.size() >= 6) {
+			m_makespan_weight = from_string<double>(args[5]);
+		}
+		m_param_string = std::format(
+			"neighborhood={}, max iterations={}, stagnation tolerance={}, depth={}, TW={}, CW={}", 
+			m_neighborhood, 
+			m_max_iterations, 
+			m_stagnation_tolerance, 
+			m_depth, 
+			m_tardiness_weight, 
+			m_makespan_weight
+		);
 	}
 	virtual ~LocalSearch() = default;
 	virtual void improve(sl::Schedule& schedule) const override {
-		schedule.local_search(m_neighborhood, m_max_iterations, m_stagnation_tolerance, m_tardiness_weight, m_makespan_weight);
+		schedule.local_search(m_neighborhood, m_max_iterations, m_stagnation_tolerance, m_depth, m_tardiness_weight, m_makespan_weight);
 	}
 	constexpr virtual size_t argc() const override { return 3; }
-	constexpr virtual size_t opt_argc() const override { return 2; }
+	constexpr virtual size_t opt_argc() const override { return 3; }
 
 	constexpr static std::string_view description() {
-		return "local-search    neighborhood max-iterations stagnation-tolerance [tardiness weight] [makespan weight]";
+		return "local-search    neighborhood max-iterations stagnation-tolerance [depth] [tardiness weight] [makespan weight]";
 	}
 };
 
@@ -103,6 +115,7 @@ class TabuSearch : public HeuristicBase {
 	size_t m_tabu_size;
 	double m_tardiness_weight{0.5};
 	double m_makespan_weight{0.5};
+	size_t m_depth;
 public:
 	// args: neighborhood, max iterations, stagnation tolerance, tabu size, [tardiness w], [makespan w]
 	TabuSearch(const std::span<const std::string> args)
@@ -115,22 +128,34 @@ public:
 		m_stagnation_tolerance = from_string<size_t>(args[2]);
 		m_tabu_size = from_string<size_t>(args[3]);
 		if (args.size() >= 5) {
-			m_tardiness_weight = from_string<double>(args[4]);
+			m_depth = from_string<size_t>(args[4]);
 		}
 		if (args.size() >= 6) {
-			m_makespan_weight = from_string<double>(args[5]);
+			m_tardiness_weight = from_string<double>(args[5]);
 		}
-		m_param_string = std::format("neighborhood={}, max iterations={}, stagnation tolerance={}, tabu size={}, TW={}, CW={}", m_neighborhood, m_max_iterations, m_stagnation_tolerance, m_tabu_size, m_tardiness_weight, m_makespan_weight);
+		if (args.size() >= 7) {
+			m_makespan_weight = from_string<double>(args[6]);
+		}
+		m_param_string = std::format(
+			"neighborhood={}, max iterations={}, stagnation tolerance={}, tabu size={}, depth={}, TW={}, CW={}", 
+			m_neighborhood, 
+			m_max_iterations, 
+			m_stagnation_tolerance, 
+			m_tabu_size, 
+			m_depth, 
+			m_tardiness_weight, 
+			m_makespan_weight
+		);
 	}
 	virtual ~TabuSearch() = default;
 	virtual void improve(sl::Schedule& schedule) const override {
-		schedule.tabu_search(m_neighborhood, m_max_iterations, m_stagnation_tolerance, m_tabu_size, m_tardiness_weight, m_makespan_weight);
+		schedule.tabu_search(m_neighborhood, m_max_iterations, m_stagnation_tolerance, m_tabu_size, m_depth, m_tardiness_weight, m_makespan_weight);
 	}
 	constexpr virtual size_t argc() const override { return 4; }
-	constexpr virtual size_t opt_argc() const override { return 2; }
+	constexpr virtual size_t opt_argc() const override { return 3; }
 
 	constexpr static std::string_view description() {
-		return "tabu-search     neighborhood max-iterations stagnation-tolerance tabu-size [tardiness weight] [makespan weight]";
+		return "tabu-search     neighborhood max-iterations stagnation-tolerance tabu-size [depth] [tardiness weight] [makespan weight]";
 	}
 };
 
@@ -143,6 +168,7 @@ class SimulatedAnnealing : public HeuristicBase {
 	uint64_t m_rng_seed{0};
 	double m_tardiness_weight{0.5};
 	double m_makespan_weight{0.5};
+	size_t m_depth{0};
 public:
 	// args: neighborhood, max iterations, stagnation tolerance, initial temperature, cooling coefficient, [rng seed], [tardiness w], [makespan w]
 	SimulatedAnnealing(const std::span<const std::string> args)
@@ -156,24 +182,38 @@ public:
 		m_initial_temperature = from_string<double>(args[3]);
 		m_cooling_coefficient = from_string<double>(args[4]);
 		if (args.size() >= 6) {
-			m_rng_seed = from_string<uint64_t>(args[5]);
+			m_depth = from_string<double>(args[5]);
 		}
 		if (args.size() >= 7) {
-			m_tardiness_weight = from_string<double>(args[6]);
+			m_rng_seed = from_string<uint64_t>(args[6]);
 		}
 		if (args.size() >= 8) {
-			m_makespan_weight = from_string<double>(args[7]);
+			m_tardiness_weight = from_string<double>(args[7]);
 		}
-		m_param_string = std::format("neighborhood={}, max iterations={}, stagnation tolerance={}, T={}, cooling={}, seed={}, TW={}, CW={}", m_neighborhood, m_max_iterations, m_stagnation_tolerance, m_initial_temperature, m_cooling_coefficient, m_rng_seed, m_tardiness_weight, m_makespan_weight);
+		if (args.size() >= 9) {
+			m_makespan_weight = from_string<double>(args[8]);
+		}
+		m_param_string = std::format(
+			"neighborhood={}, max iterations={}, stagnation tolerance={}, T={}, cooling={}, depth={}, seed={}, TW={}, CW={}", 
+			m_neighborhood, 
+			m_max_iterations, 
+			m_stagnation_tolerance, 
+			m_initial_temperature, 
+			m_cooling_coefficient, 
+			m_depth, 
+			m_rng_seed, 
+			m_tardiness_weight, 
+			m_makespan_weight
+		);
 	}
 	virtual ~SimulatedAnnealing() = default;
 	virtual void improve(sl::Schedule& schedule) const override {
-		schedule.simulated_annealing(m_neighborhood, m_max_iterations, m_stagnation_tolerance, m_initial_temperature, m_cooling_coefficient, m_rng_seed, m_tardiness_weight, m_makespan_weight);
+		schedule.simulated_annealing(m_neighborhood, m_max_iterations, m_stagnation_tolerance, m_initial_temperature, m_cooling_coefficient, m_depth, m_rng_seed, m_tardiness_weight, m_makespan_weight);
 	}
 	constexpr virtual size_t argc() const override { return 5; }
-	constexpr virtual size_t opt_argc() const override { return 3; }
+	constexpr virtual size_t opt_argc() const override { return 4; }
 
 	constexpr static std::string_view description() {
-		return "sim-annealing   neighborhood max-iterations stagnation-tolerance initial-T cooling-coeff [tardiness weight] [makespan weight]";
+		return "sim-annealing   neighborhood max-iterations stagnation-tolerance initial-T cooling-coeff [depth] [rng seed] [tardiness weight] [makespan weight]";
 	}
 };
