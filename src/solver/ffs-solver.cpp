@@ -84,9 +84,15 @@ void FFSSolver::run_improvement(sl::Schedule& schedule) {
 	Timer timer;
 	FFS_INFO("improving with {}", m_options.improvement_heuristic()->name());
 	FFS_INFO("with parameters: {}", m_options.improvement_heuristic()->param_string());
-	m_options.improvement_heuristic()->improve(schedule);
+	const sl::ImprovementDiagnostics diagnostics = m_options.improvement_heuristic()->improve(schedule);
 	const auto improvement_time = timer.stop();
 	FFS_INFO("done in {}", improvement_time);
+	if (diagnostics.ok) {
+		FFS_INFO("# iterations:   {}", diagnostics.iterations);
+		FFS_INFO("# improvements: {}", diagnostics.improvement_count);
+	} else {
+		FFS_WARNING("{} did not finish successfully", m_options.improvement_heuristic()->name());
+	}
 	if (!m_options.quiet()) {
 		if (m_options.verbose()) {
 			std::println("{} {}", schedule.makespan(), schedule.tardiness());

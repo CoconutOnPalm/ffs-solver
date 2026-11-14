@@ -27,7 +27,7 @@ public:
 	HeuristicBase(const std::string_view name) : m_name{name} {}
 	virtual ~HeuristicBase() = default;
 
-	virtual void improve(sl::Schedule& schedule) const = 0;
+	virtual sl::ImprovementDiagnostics improve(sl::Schedule& schedule) const = 0;
 	// only count additional arguments that must be provide via args
 	constexpr virtual size_t argc() const { return 0; }
 	constexpr virtual size_t opt_argc() const { return 0; }
@@ -49,8 +49,12 @@ class NoImprovement : public HeuristicBase {
 public:
 	NoImprovement(const std::span<const std::string>) : HeuristicBase{"none"} {};
 	virtual ~NoImprovement() = default;
-	virtual void improve(sl::Schedule& schedule) const override {
-		// noop
+	virtual sl::ImprovementDiagnostics improve(sl::Schedule& schedule) const override {
+		return sl::ImprovementDiagnostics {
+			.ok = true,
+			.improvement_count = 0,
+			.iterations = 0,
+		};
 	}
 	constexpr virtual size_t argc() const override { return 0; }
 	constexpr virtual size_t opt_argc() const override { return 0; }
@@ -97,8 +101,8 @@ public:
 		);
 	}
 	virtual ~LocalSearch() = default;
-	virtual void improve(sl::Schedule& schedule) const override {
-		schedule.local_search(m_neighborhood, m_max_iterations, m_stagnation_tolerance, m_depth, m_tardiness_weight, m_makespan_weight);
+	virtual sl::ImprovementDiagnostics improve(sl::Schedule& schedule) const override {
+		return schedule.local_search(m_neighborhood, m_max_iterations, m_stagnation_tolerance, m_depth, m_tardiness_weight, m_makespan_weight);
 	}
 	constexpr virtual size_t argc() const override { return 3; }
 	constexpr virtual size_t opt_argc() const override { return 3; }
@@ -148,8 +152,8 @@ public:
 		);
 	}
 	virtual ~TabuSearch() = default;
-	virtual void improve(sl::Schedule& schedule) const override {
-		schedule.tabu_search(m_neighborhood, m_max_iterations, m_stagnation_tolerance, m_tabu_size, m_depth, m_tardiness_weight, m_makespan_weight);
+	virtual sl::ImprovementDiagnostics improve(sl::Schedule& schedule) const override {
+		return schedule.tabu_search(m_neighborhood, m_max_iterations, m_stagnation_tolerance, m_tabu_size, m_depth, m_tardiness_weight, m_makespan_weight);
 	}
 	constexpr virtual size_t argc() const override { return 4; }
 	constexpr virtual size_t opt_argc() const override { return 3; }
@@ -207,8 +211,8 @@ public:
 		);
 	}
 	virtual ~SimulatedAnnealing() = default;
-	virtual void improve(sl::Schedule& schedule) const override {
-		schedule.simulated_annealing(m_neighborhood, m_max_iterations, m_stagnation_tolerance, m_initial_temperature, m_cooling_coefficient, m_depth, m_rng_seed, m_tardiness_weight, m_makespan_weight);
+	virtual sl::ImprovementDiagnostics improve(sl::Schedule& schedule) const override {
+		return schedule.simulated_annealing(m_neighborhood, m_max_iterations, m_stagnation_tolerance, m_initial_temperature, m_cooling_coefficient, m_depth, m_rng_seed, m_tardiness_weight, m_makespan_weight);
 	}
 	constexpr virtual size_t argc() const override { return 5; }
 	constexpr virtual size_t opt_argc() const override { return 4; }
