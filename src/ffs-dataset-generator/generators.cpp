@@ -303,8 +303,6 @@ void DefaultGenerator::generate(std::mt19937_64& gen) const {
 			});
 		}
 
-		const size_t total_individual_orders = std::ranges::fold_left(orders | std::views::transform(&Order::size), 0, std::plus{});
-
 		sl::JobBuffer job_buffer(production_line.stage_count(), order_count);
 		for (size_t i = 0; const Order& order : orders) {
 			std::normal_distribution p_dist(static_cast<double>(p_dist_select(gen)), variance);
@@ -326,11 +324,7 @@ void DefaultGenerator::generate(std::mt19937_64& gen) const {
 			}
 			
 			auto tasks = task_buffer.tasks();
-			double total_p = 0;
-			for (size_t s = 0; s < production_line.stage_count(); s++) {
-				total_p += tasks[s].processing_time() / production_line.at(s).avg_machine_speed();
-			}
-			const double due_date = order.release + total_p * total_individual_orders * m_options.deadline_safety_factor;
+			const double due_date = order.release;
 			job_buffer.push(std::format("Order #{}", i++), order.release, due_date, std::move(tasks), order.weight);
 		}
 

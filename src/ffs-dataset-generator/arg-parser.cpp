@@ -26,17 +26,12 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 		.help("disable job bundling into families")
 		.flag()
 		.default_value(false);
-	parser.add_argument("--dsf")
-		.help("deadline safety factor, determines how loose/tight the due dates are")
-		.scan<'g', float>()
-		.default_value(3.f);
 
 	parser.parse_args(argc, argv);
 
 	m_options.rng_seed = std::stoull(parser.get("--seed"));
 	m_options.n_cases = parser.get<size_t>("-n");
 	m_options.dataset_dir = parser.get("-d");
-	m_options.deadline_safety_factor = parser.get<float>("--dsf");
 
 	std::ifstream config_file(parser.get("--config"));
 	if (!config_file) {
