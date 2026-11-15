@@ -5,6 +5,6 @@ for config in dataset-config/*.json; do
     echo -e "generating $name"
     for k in 100 200 400 600 800 1000; do
         echo -e "  with #jobs=$k"
-        ./build/ffs-dataset-generator -d "datasets/$name/j-$k/dsf-$dsf" -n 10 -j "$k" --config "$config" --seed 0
+        ./build/ffs-dataset-generator -d "datasets/$name/j-$k" -n 10 -j "$k" --config "$config" --seed 0
     done
 done
