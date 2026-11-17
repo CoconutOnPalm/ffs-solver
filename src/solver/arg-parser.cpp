@@ -64,7 +64,6 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 		.help("verbose stdout output: <initial  Cmax> <initial  T>\n"
 			  "                       <improved Cmax> <improved T>")
 		.flag();
-
 	parser.add_argument("-q", "--quiet")
 		.help("don't print to stdout")
 		.flag();
@@ -72,6 +71,9 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 		.help("number of threads: 0 = `nproc`")
 		.scan<'u', size_t>()
 		.default_value(static_cast<size_t>(0));
+	parser.add_argument("--debug")
+		.help("enable debug logging")
+		.flag();
 
 	parser.add_epilog(std::format("Neighborhoods: {}", HeuristicBase::neighborhood_map
 		| std::views::keys
@@ -80,6 +82,11 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 	));
 
 	parser.parse_args(argc, argv);
+
+	if (parser.get<bool>("--debug")) {
+		FFS_LOG_LEVEL(LogLevel::Debug);
+		sl::_internal::LogLevel(sl::_internal::LogLevel::Debug);
+	}
 	
 	m_options.input_file(parser.get("file"));
 	m_options.output_file(parser.present("--output-file"));
