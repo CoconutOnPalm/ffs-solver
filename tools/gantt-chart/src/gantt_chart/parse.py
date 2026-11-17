@@ -10,6 +10,9 @@ import yaml
 
 from gantt_chart.model import JsonValue, Machine, Schedule, Stage, Task
 
+UINT64_MAX = (1 << 64) - 1
+INT64_MIN = -(1 << 63)
+
 
 class ScheduleFormatError(ValueError):
     """Raised when an input file is not a valid solver schedule."""
@@ -45,6 +48,7 @@ def schedule_from_mapping(data: Any) -> Schedule:
     raw_schedule = _sequence(root.get("schedule"), "schedule")
     raw_environment = _mapping(root.get("environment", {}), "environment")
     raw_stages = _sequence(raw_environment.get("stages", []), "environment.stages")
+    family_ids = _environment_family_ids(raw_environment)
     declared_job_count = raw_environment.get("job-count")
     if declared_job_count is not None:
         declared_job_count = _integer(declared_job_count, "environment.job-count")
@@ -150,6 +154,11 @@ def schedule_from_mapping(data: Any) -> Schedule:
             finish = _number(raw_task.get("finish"), f"{location}.finish{context}")
             setup = _number(raw_task.get("s"), f"{location}.s{context}")
             processing = _number(raw_task.get("p"), f"{location}.p{context}")
+            family_id = family_ids.get((job_index, stage_index))
+            if "family-id" in raw_task:
+                family_id = _family_id(
+                    raw_task["family-id"], f"{location}.family-id"
+                )
             critical = raw_task.get("critical")
             if not isinstance(critical, bool):
                 raise ScheduleFormatError(
@@ -177,6 +186,7 @@ def schedule_from_mapping(data: Any) -> Schedule:
                 )
                 or f"Job {job_index}",
                 source_start=source_start,
+                family_id=family_id,
             )
             timing_tolerance = _time_tolerance(
                 task.setup_start,
@@ -246,6 +256,93 @@ def schedule_from_mapping(data: Any) -> Schedule:
         source=source,
         declared_job_count=declared_job_count,
     )
+
+
+def stage_order_warnings(schedule: Schedule) -> tuple[str, ...]:
+    tasks_by_stage: list[dict[int, Task]] = [
+        {} for _ in schedule.stages
+    ]
+    for task in schedule.tasks:
+        tasks_by_stage[task.stage_index][task.job_index] = task
+
+    warnings: list[str] = []
+    for stage_index in range(len(tasks_by_stage) - 1):
+        preceding_tasks = tasks_by_stage[stage_index]
+        succeeding_tasks = tasks_by_stage[stage_index + 1]
+        for job_index in sorted(preceding_tasks.keys() & succeeding_tasks.keys()):
+            preceding = preceding_tasks[job_index]
+            succeeding = succeeding_tasks[job_index]
+            succeeding_start = (
+                succeeding.source_start
+                if succeeding.source_start is not None
+                else succeeding.processing_start
+            )
+            start_gap = succeeding_start - preceding.finish
+            tolerance = _time_tolerance(
+                preceding.finish,
+                succeeding_start,
+            )
+            if start_gap >= -tolerance:
+                continue
+
+            warnings.append(
+                f"job {succeeding.job_name!r} (#{job_index}): stage "
+                f"{succeeding.stage_name!r} start {succeeding_start:.17g} is "
+                f"{-start_gap:.17g} time units before preceding stage "
+                f"{preceding.stage_name!r} finish {preceding.finish:.17g} "
+                f"(machines {succeeding.machine!r} and {preceding.machine!r})."
+            )
+    return tuple(warnings)
+
+
+def _environment_family_ids(
+    raw_environment: dict[str, Any],
+) -> dict[tuple[int, int], int | None]:
+    raw_jobs = raw_environment.get("jobs")
+    if raw_jobs is None:
+        return {}
+
+    family_ids: dict[tuple[int, int], int | None] = {}
+    for job_position, raw_job_value in enumerate(
+        _sequence(raw_jobs, "environment.jobs")
+    ):
+        job_location = f"environment.jobs[{job_position}]"
+        raw_job = _mapping(raw_job_value, job_location)
+        job_index = _integer(
+            raw_job.get("index", job_position), f"{job_location}.index"
+        )
+        raw_tasks = _sequence(raw_job.get("tasks", []), f"{job_location}.tasks")
+        for task_position, raw_task_value in enumerate(raw_tasks):
+            task_location = f"{job_location}.tasks[{task_position}]"
+            raw_task = _mapping(raw_task_value, task_location)
+            if "family-id" not in raw_task:
+                continue
+            stage_index = _integer(
+                raw_task.get("stage-index"), f"{task_location}.stage-index"
+            )
+            key = (job_index, stage_index)
+            if key in family_ids:
+                raise ScheduleFormatError(
+                    f"{task_location} duplicates family information for job "
+                    f"{job_index} at stage {stage_index}"
+                )
+            family_ids[key] = _family_id(
+                raw_task["family-id"], f"{task_location}.family-id"
+            )
+    return family_ids
+
+
+def _family_id(value: Any, location: str) -> int | None:
+    signed_family_id = _integer(value, location)
+    if not INT64_MIN <= signed_family_id <= UINT64_MAX:
+        raise ScheduleFormatError(
+            f"{location} must fit in uint64_t or its int64_t representation, "
+            f"got {signed_family_id}"
+        )
+    family_id = signed_family_id & UINT64_MAX
+    if family_id == UINT64_MAX:
+        return None
+    return family_id
 
 
 def _environment_machines(raw_stage: dict[str, Any], stage_index: int) -> list[Machine]:

@@ -4,7 +4,11 @@ import argparse
 import sys
 from pathlib import Path
 
-from gantt_chart.parse import ScheduleFormatError, load_schedule
+from gantt_chart.parse import (
+    ScheduleFormatError,
+    load_schedule,
+    stage_order_warnings,
+)
 from gantt_chart.render import write_svg
 
 
@@ -31,6 +35,8 @@ def main(argv: list[str] | None = None) -> int:
     args = _argument_parser().parse_args(argv)
     try:
         schedule = load_schedule(args.input)
+        for warning in stage_order_warnings(schedule):
+            print(f"gantt-chart: warning: {warning}", file=sys.stderr)
         write_svg(
             schedule,
             args.output,

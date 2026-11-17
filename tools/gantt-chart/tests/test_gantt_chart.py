@@ -4,8 +4,11 @@ import json
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
+from contextlib import redirect_stderr
+from io import StringIO
 from pathlib import Path
 
+from gantt_chart.cli import main
 from gantt_chart.parse import ScheduleFormatError, load_schedule, schedule_from_mapping
 from gantt_chart.render import write_svg
 
@@ -48,6 +51,55 @@ class ScheduleParserTests(unittest.TestCase):
         self.assertEqual(task.visible_setup_start, 1.0)
         self.assertEqual(task.source_start, 2.0)
         self.assertTrue(task.critical)
+
+    def test_reads_family_ids_from_environment_job_tasks(self) -> None:
+        data = sample_data()
+        data["environment"]["jobs"] = [  # type: ignore[index]
+            {
+                "tasks": [
+                    {"stage-index": 0, "family-id": 42},
+                ]
+            }
+        ]
+
+        schedule = schedule_from_mapping(data)
+
+        self.assertEqual(schedule.tasks[0].family_id, 42)
+
+    def test_family_sentinels_do_not_assign_a_family(self) -> None:
+        for family_id in (-1, (1 << 64) - 1):
+            with self.subTest(family_id=family_id):
+                data = sample_data()
+                data["environment"]["jobs"] = [  # type: ignore[index]
+                    {"tasks": [{"stage-index": 0, "family-id": family_id}]}
+                ]
+
+                schedule = schedule_from_mapping(data)
+
+                self.assertIsNone(schedule.tasks[0].family_id)
+
+    def test_reads_negative_signed_representations_as_unsigned_family_ids(self) -> None:
+        for encoded, expected in ((-2, (1 << 64) - 2), (-(1 << 63), 1 << 63)):
+            with self.subTest(encoded=encoded):
+                data = sample_data()
+                data["environment"]["jobs"] = [  # type: ignore[index]
+                    {"tasks": [{"stage-index": 0, "family-id": encoded}]}
+                ]
+
+                schedule = schedule_from_mapping(data)
+
+                self.assertEqual(schedule.tasks[0].family_id, expected)
+
+    def test_rejects_family_ids_outside_uint64_or_int64_ranges(self) -> None:
+        for family_id in (-(1 << 63) - 1, 1 << 64):
+            with self.subTest(family_id=family_id):
+                data = sample_data()
+                data["environment"]["jobs"] = [  # type: ignore[index]
+                    {"tasks": [{"stage-index": 0, "family-id": family_id}]}
+                ]
+
+                with self.assertRaises(ScheduleFormatError):
+                    schedule_from_mapping(data)
 
     def test_rejects_setup_start_after_processing_begins(self) -> None:
         data = sample_data()
@@ -229,6 +281,167 @@ class SvgRendererTests(unittest.TestCase):
             self.assertTrue(all("rx" not in rect.attrib for rect in task_rects))
             self.assertIsNotNone(root.find("svg:metadata[@id='schedule-data']", ns))
             self.assertIn("pointerover", output.read_text(encoding="utf-8"))
+
+    def test_draws_one_inset_family_border_around_setup_and_processing(self) -> None:
+        data = sample_data()
+        data["environment"]["jobs"] = [  # type: ignore[index]
+            {"tasks": [{"stage-index": 0, "family-id": 42}]}
+        ]
+        schedule = schedule_from_mapping(data)
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "family.svg"
+            write_svg(schedule, output)
+            root = ET.parse(output).getroot()
+            ns = {"svg": "http://www.w3.org/2000/svg"}
+            border = root.find(".//svg:rect[@class='task-family-border']", ns)
+            setup = root.find(".//svg:rect[@class='task-setup']", ns)
+            processing = root.find(".//svg:rect[@class='task-processing']", ns)
+
+        self.assertIsNotNone(border)
+        self.assertIsNotNone(setup)
+        self.assertIsNotNone(processing)
+        assert border is not None and setup is not None and processing is not None
+        self.assertEqual(border.attrib["data-family"], "42")
+        self.assertAlmostEqual(float(border.attrib["x"]), float(setup.attrib["x"]) + 1)
+        self.assertAlmostEqual(
+            float(border.attrib["x"]) + float(border.attrib["width"]) + 1,
+            float(processing.attrib["x"]) + float(processing.attrib["width"]),
+        )
+        self.assertEqual(float(border.attrib["y"]), float(setup.attrib["y"]) + 1)
+        self.assertEqual(float(border.attrib["stroke-width"]), 2.0)
+        self.assertEqual(float(border.attrib["height"]), 14.0)
+        self.assertNotEqual(border.attrib["stroke"], processing.attrib["fill"])
+        self.assertNotEqual(border.attrib["stroke"], setup.attrib["fill"])
+        processing_stroke = float(processing.attrib["stroke-width"])
+        self.assertAlmostEqual(
+            float(processing.attrib["x"]) - processing_stroke / 2,
+            164 + (3 - 1) * 1244 / 7,
+            places=2,
+        )
+        self.assertAlmostEqual(
+            float(processing.attrib["width"]) + processing_stroke,
+            5 * 1244 / 7,
+            places=2,
+        )
+        self.assertAlmostEqual(
+            float(processing.attrib["height"]) + processing_stroke,
+            float(border.attrib["height"]) + 2,
+        )
+        self.assertIn("pointer-events:none", output.read_text(encoding="utf-8"))
+
+    def test_does_not_draw_family_border_for_family_sentinels(self) -> None:
+        for family_id in (-1, (1 << 64) - 1):
+            with self.subTest(family_id=family_id):
+                data = sample_data()
+                data["environment"]["jobs"] = [  # type: ignore[index]
+                    {"tasks": [{"stage-index": 0, "family-id": family_id}]}
+                ]
+                schedule = schedule_from_mapping(data)
+
+                with tempfile.TemporaryDirectory() as directory:
+                    output = Path(directory) / "no-family.svg"
+                    write_svg(schedule, output)
+                    root = ET.parse(output).getroot()
+
+                self.assertIsNone(
+                    root.find(
+                        ".//{http://www.w3.org/2000/svg}rect"
+                        "[@class='task-family-border']"
+                    )
+                )
+
+    def test_warns_without_failing_when_successor_node_starts_early(self) -> None:
+        data = sample_data()
+        data["environment"]["stages"].append(  # type: ignore[index]
+            {"name": "Stage 2", "machines": [{"name": "M2"}]}
+        )
+        data["environment"]["stage-count"] = 2  # type: ignore[index]
+        data["schedule"].append(  # type: ignore[union-attr]
+            {
+                "stage": "Stage 2",
+                "tasks": [
+                    {
+                        "index": 0,
+                        "name": 'Job "A"',
+                        "machine": "M2",
+                        "setup-start": 0.5,
+                        "start": 7.5,
+                        "finish": 11.0,
+                        "s": 7.5,
+                        "p": 3.0,
+                        "critical": False,
+                    }
+                ],
+            }
+        )
+
+        with tempfile.TemporaryDirectory() as directory:
+            input_path = Path(directory) / "schedule.json"
+            output_path = Path(directory) / "schedule.svg"
+            input_path.write_text(json.dumps(data), encoding="utf-8")
+            stderr = StringIO()
+            with redirect_stderr(stderr):
+                result = main(["-i", str(input_path), "-o", str(output_path)])
+
+        self.assertEqual(result, 0)
+        self.assertTrue(output_path.exists())
+        self.assertIn("gantt-chart: warning:", stderr.getvalue())
+        self.assertIn("Stage 2", stderr.getvalue())
+        self.assertIn("0.5 time units before", stderr.getvalue())
+        self.assertIn("preceding stage 'Stage 1' finish 8", stderr.getvalue())
+
+    def test_early_setup_before_valid_start_does_not_warn(self) -> None:
+        data = sample_data()
+        data["environment"]["stages"].append(  # type: ignore[index]
+            {"name": "Stage 2", "machines": [{"name": "M2"}]}
+        )
+        data["environment"]["stage-count"] = 2  # type: ignore[index]
+        data["schedule"].append(  # type: ignore[union-attr]
+            {
+                "stage": "Stage 2",
+                "tasks": [
+                    {
+                        "index": 0,
+                        "name": 'Job "A"',
+                        "machine": "M2",
+                        "setup-start": 0.5,
+                        "start": 8.0,
+                        "finish": 11.0,
+                        "s": 7.5,
+                        "p": 3.0,
+                        "critical": False,
+                    }
+                ],
+            }
+        )
+
+        with tempfile.TemporaryDirectory() as directory:
+            input_path = Path(directory) / "schedule.json"
+            output_path = Path(directory) / "schedule.svg"
+            input_path.write_text(json.dumps(data), encoding="utf-8")
+            stderr = StringIO()
+            with redirect_stderr(stderr):
+                result = main(["-i", str(input_path), "-o", str(output_path)])
+
+        self.assertEqual(result, 0)
+        self.assertNotIn("gantt-chart: warning:", stderr.getvalue())
+
+    def test_does_not_render_zero_processing_time(self) -> None:
+        data = sample_data()
+        task = data["schedule"][0]["tasks"][0]  # type: ignore[index]
+        task["finish"] = 3.0
+        task["p"] = 0.0
+        task["start"] = 2.0
+
+        schedule = schedule_from_mapping(data)
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "zero-processing.svg"
+            write_svg(schedule, output)
+            root = ET.parse(output).getroot()
+            ns = {"svg": "http://www.w3.org/2000/svg"}
+
+        self.assertIsNone(root.find(".//svg:rect[@class='task-processing']", ns))
 
     def test_draws_dotted_link_when_critical_path_descends_to_next_stage(self) -> None:
         data = sample_data()

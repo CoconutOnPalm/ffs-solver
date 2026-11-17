@@ -11,6 +11,8 @@ from gantt_chart.model import Schedule, Task
 SVG_NS = "http://www.w3.org/2000/svg"
 JOB_HUE_STEP = 137.50776405003785
 CRITICAL_COLOR = "#ff3158"
+FAMILY_BORDER_WIDTH = 2.0
+PROCESSING_STROKE_WIDTH = 0.55
 
 
 def write_svg(
@@ -94,7 +96,7 @@ def _render(
         ".machine-label{font-size:11px;fill:#637087}"
         ".axis-label{font-size:11px;fill:#637087}"
         ".task{cursor:default}"
-        ".task-processing{stroke-width:.55}"
+        ".task-family-border{fill:none;pointer-events:none}"
         ".interactive-highlight{filter:drop-shadow(0 0 3px #ff3158)}"
         f".critical-background{{fill:{CRITICAL_COLOR};fill-opacity:.22;pointer-events:none}}"
         f".critical-link{{fill:none;stroke:{CRITICAL_COLOR};"
@@ -217,11 +219,31 @@ def _draw_task(
             f'width="{setup_width:.2f}" height="{bar_height}" '
             f'fill="{_light_color(task.job_index)}"/>\n'
         )
-    if processing_width > 0.01:
+    if task.processing > 0 and processing_width > 0:
+        processing_stroke = min(
+            PROCESSING_STROKE_WIDTH, processing_width, bar_height
+        )
+        processing_inset = processing_stroke / 2
         out.write(
-            f'<rect class="task-processing" x="{processing_x:.2f}" y="{bar_y:.2f}" '
-            f'width="{processing_width:.2f}" height="{bar_height}" '
+            f'<rect class="task-processing" '
+            f'x="{processing_x + processing_inset:.2f}" '
+            f'y="{bar_y + processing_inset:.2f}" '
+            f'width="{processing_width - processing_stroke:.2f}" '
+            f'height="{bar_height - processing_stroke:.2f}" '
+            f'stroke-width="{processing_stroke:.2f}" '
             f'fill="{color}" stroke="{color}"/>\n'
+        )
+    if task.family_id is not None and finish_x > setup_x:
+        node_width = finish_x - setup_x
+        border_width = min(FAMILY_BORDER_WIDTH, node_width, bar_height)
+        inset = border_width / 2
+        out.write(
+            f'<rect class="task-family-border" data-family="{task.family_id}" '
+            f'x="{setup_x + inset:.2f}" y="{bar_y + inset:.2f}" '
+            f'width="{node_width - border_width:.2f}" '
+            f'height="{bar_height - border_width:.2f}" '
+            f'stroke-width="{border_width:.2f}" '
+            f'stroke="{_family_color(task.family_id)}"/>\n'
         )
     out.write("</g>\n")
 
@@ -333,3 +355,8 @@ def _job_color(job_index: int) -> str:
 def _light_color(job_index: int) -> str:
     hue = (job_index * JOB_HUE_STEP) % 360
     return f"hsl({hue:.1f} 58% 82%)"
+
+
+def _family_color(family_id: int) -> str:
+    hue = (family_id * JOB_HUE_STEP + 180) % 360
+    return f"hsl({hue:.1f} 88% 30%)"

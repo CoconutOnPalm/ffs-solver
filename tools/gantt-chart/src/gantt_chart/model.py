@@ -26,6 +26,7 @@ class Task:
     critical: bool
     job_name: str
     source_start: float | None = None
+    family_id: int | None = None
 
     @property
     def processing_start(self) -> float:

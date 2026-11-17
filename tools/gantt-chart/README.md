@@ -51,7 +51,14 @@ share a job color, with setup rendered as a lighter segment. Critical tasks
 receive a subtle tinted background exactly matching the full task width.
 Dotted connectors indicate critical-path transitions down to the next stage;
 they match the critical-path color and become thinner as job count increases.
-Task bars are square-cornered. Hover over tasks for their details.
+Task bars are square-cornered. When a task has a family ID, a distinct
+family-colored rectangular border encloses its setup and processing intervals.
+Tasks with family ID `-1` or the unsigned 64-bit maximum have no family border.
+Hover over tasks for their details.
+The CLI reports a warning to stderr when a succeeding-stage task's `start`
+precedes the preceding task's `finish`. Setup may begin earlier without
+triggering this warning. The schedule is still rendered, and the warning
+identifies the job, stages, machines, and time difference.
 
 `--interactive` adds lightweight in-SVG highlighting: hovering a task
 highlights that job across all stages. SVG output includes the original parsed
