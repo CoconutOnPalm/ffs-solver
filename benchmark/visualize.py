@@ -142,6 +142,23 @@ def average_values(
     return dict(averages)
 
 
+def total_values(
+    cases: Iterable[dict[str, Any]],
+    x_key: str,
+    series_key: str,
+    value_key: str,
+) -> dict[str, dict[str, float]]:
+    totals: defaultdict[tuple[str, str], float] = defaultdict(float)
+    for case in cases:
+        key = (str(case[x_key]), str(case[series_key]))
+        totals[key] += float(case[value_key])
+
+    values_by_category: defaultdict[str, dict[str, float]] = defaultdict(dict)
+    for (x_value, series_value), value in totals.items():
+        values_by_category[x_value][series_value] = value
+    return dict(values_by_category)
+
+
 def plot_comparison(
     cases: list[dict[str, Any]],
     test_set: str,
@@ -154,16 +171,32 @@ def plot_comparison(
     tardiness_weight: float,
 ) -> None:
     test_cases = [case for case in cases if case["test_set"] == test_set]
-    averages = average_values(
-        test_cases,
-        x_key,
-        series_key,
-        value_key,
-        makespan_weight,
-        tardiness_weight,
+    averages = (
+        total_values(test_cases, x_key, series_key, value_key)
+        if value_key == "computing_time_seconds"
+        else average_values(
+            test_cases,
+            x_key,
+            series_key,
+            value_key,
+            makespan_weight,
+            tardiness_weight,
+        )
     )
     if not averages:
         return
+    initial_tardiness_averages = (
+        average_values(
+            test_cases,
+            x_key,
+            series_key,
+            "initial_tardiness",
+            makespan_weight,
+            tardiness_weight,
+        )
+        if value_key == "relative_tardiness"
+        else {}
+    )
 
     x_values = sorted(averages)
     series_values = sorted({series for values in averages.values() for series in values})
@@ -183,7 +216,7 @@ def plot_comparison(
         "relative_tardiness": "improvement in tardiness",
         "initial_makespan": "initial makespan",
         "initial_tardiness": "initial tardiness",
-        "computing_time_seconds": "computing time (seconds)",
+        "computing_time_seconds": "total processing time",
     }
     metric_label = metric_labels[value_key]
     for series_index, series_value in enumerate(series_values):
@@ -197,7 +230,22 @@ def plot_comparison(
         else:
             bars = axis.bar(offsets, values, width=width, label=series_value)
         if value_key.startswith("relative_"):
-            labels = ["" if math.isnan(value) else f"{value:+.1f}%" for value in values]
+            labels = []
+            for x_value, value in zip(x_values, values):
+                if math.isnan(value):
+                    labels.append("")
+                    continue
+                initial_tardiness = initial_tardiness_averages.get(
+                    x_value, {}
+                ).get(series_value)
+                labels.append(
+                    "TWT=0"
+                    if (
+                        value_key == "relative_tardiness"
+                        and initial_tardiness == 0
+                    )
+                    else f"{value:+.1f}%"
+                )
             axis.bar_label(bars, labels=labels, padding=2, fontsize=7)
 
     if horizontal:
@@ -272,14 +320,19 @@ def _chart_data_rows(
     )
     for comparison_name, x_key, series_key in comparisons:
         for test_set in sorted({str(case["test_set"]) for case in cases}):
+            test_cases = [case for case in cases if case["test_set"] == test_set]
             averages_by_metric = {
-                metric: average_values(
-                    [case for case in cases if case["test_set"] == test_set],
-                    x_key,
-                    series_key,
-                    metric,
-                    makespan_weight,
-                    tardiness_weight,
+                metric: (
+                    total_values(test_cases, x_key, series_key, metric)
+                    if metric == "computing_time_seconds"
+                    else average_values(
+                        test_cases,
+                        x_key,
+                        series_key,
+                        metric,
+                        makespan_weight,
+                        tardiness_weight,
+                    )
                 )
                 for metric in metric_keys
             }
@@ -406,7 +459,7 @@ def create_charts(
                 # "initial_tardiness",
                 # "makespan",
                 # "tardiness",
-                # "computing_time_seconds",
+                "computing_time_seconds",
             ):
                 plot_comparison(
                     cases,
