@@ -322,10 +322,17 @@ void DefaultGenerator::generate(std::mt19937_64& gen) const {
 				processing_time *= order.size;
 				task_buffer.add(processing_time, setup_time, order.family_name);
 			}
-			
-			auto tasks = task_buffer.tasks();
-			const double due_date = order.release;
-			job_buffer.push(std::format("Order #{}", i++), order.release, due_date, std::move(tasks), order.weight);
+			job_buffer.push(std::format("Order #{}", i++), order.release, 0.0, std::move(task_buffer.tasks()), order.weight);
+		}
+
+		/* Cmax estimate */{
+			sl::JobBuffer copy = job_buffer;
+			sl::FlexibleFlowShop solver(production_line, std::move(copy));
+			const double Cmax = solver.bpss().makespan();
+			for (auto& job : *job_buffer.jobs()) {
+				const double weight_zone = (weight_dist.b() - weight_dist.a() + 1) / (2 * job.weight());
+				job.due_date(job.release_date() + Cmax / weight_zone);
+			}
 		}
 
 		sl::FlexibleFlowShop ffshop(std::move(production_line), std::move(job_buffer));
