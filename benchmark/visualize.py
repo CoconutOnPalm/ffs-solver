@@ -7,7 +7,6 @@ import argparse
 import json
 import math
 from collections import defaultdict
-from contextlib import suppress
 from pathlib import Path
 from typing import Any, Iterable, Sequence
 
@@ -16,12 +15,18 @@ from openpyxl import Workbook
 from openpyxl.utils import get_column_letter
 
 
-DEFAULT_RESULTS = Path("benchmark") / "results.json"
+DEFAULT_RESULTS = Path("benchmark") / "results"
 DEFAULT_OUTPUT_DIRECTORY = Path("benchmark") / "plots"
 
 
 def load_cases(results_file: Path) -> list[dict[str, Any]]:
     """Load flat case records from current or legacy benchmark results."""
+    if results_file.is_dir():
+        cases: list[dict[str, Any]] = []
+        for result_file in sorted(results_file.rglob("*.json")):
+            cases.extend(load_cases(result_file))
+        return cases
+
     data = json.loads(results_file.read_text(encoding="utf-8"))
     schema_version = data.get("schema_version")
     if schema_version not in (1, 2, 3, 4):
@@ -30,9 +35,9 @@ def load_cases(results_file: Path) -> list[dict[str, Any]]:
     if not isinstance(cases, list) or not cases:
         raise ValueError(f"No benchmark cases found in {results_file}")
     if schema_version == 4:
-        return [case for case in cases if isinstance(case, dict)]
-    if schema_version == 3:
-        return [
+        loaded_cases = [case for case in cases if isinstance(case, dict)]
+    elif schema_version == 3:
+        loaded_cases = [
             {
                 **case,
                 "dispatch": case["dispatch_algorithm"],
@@ -41,8 +46,8 @@ def load_cases(results_file: Path) -> list[dict[str, Any]]:
             for case in cases
             if isinstance(case, dict)
         ]
-    if schema_version == 2:
-        return [
+    elif schema_version == 2:
+        loaded_cases = [
             {
                 **case,
                 "dispatch": (
@@ -55,26 +60,45 @@ def load_cases(results_file: Path) -> list[dict[str, Any]]:
             for case in cases
             if isinstance(case, dict)
         ]
-
-    # Schema 1 stored the solver configuration once at the top level.
-    legacy_configuration = {
-        "algorithm": data.get("algorithm"),
-        "heuristic": data.get("heuristic"),
-        "max_iterations": data.get("max_iterations"),
-        "neighborhood": data.get("neighborhood"),
-    }
-    if any(value is None for value in legacy_configuration.values()):
-        raise ValueError(f"Incomplete schema 1 benchmark configuration in {results_file}")
-
-    return [
-        {
-            **case,
-            "dispatch": case.get("algorithm", legacy_configuration["algorithm"]),
-            "improve": case.get("heuristic", legacy_configuration["heuristic"]),
+    else:
+        legacy_configuration = {
+            "algorithm": data.get("algorithm"),
+            "heuristic": data.get("heuristic"),
+            "max_iterations": data.get("max_iterations"),
+            "neighborhood": data.get("neighborhood"),
         }
-        for case in cases
-        if isinstance(case, dict)
-    ]
+        if any(value is None for value in legacy_configuration.values()):
+            raise ValueError(f"Incomplete schema 1 benchmark configuration in {results_file}")
+        loaded_cases = [
+            {
+                **case,
+                "dispatch": case.get("algorithm", legacy_configuration["algorithm"]),
+                "improve": case.get("heuristic", legacy_configuration["heuristic"]),
+            }
+            for case in cases
+            if isinstance(case, dict)
+        ]
+
+    dataset_parts = Path(str(data.get("dataset_directory", ""))).parts
+    try:
+        datasets_index = dataset_parts.index("datasets")
+        dataset_name = dataset_parts[datasets_index + 1]
+        dataset_type = dataset_parts[datasets_index + 2]
+    except (ValueError, IndexError):
+        dataset_name = "dataset"
+        dataset_type = "dataset"
+
+    target = str(data.get("target", "target"))
+    result_parts = results_file.parts
+    for target_name in ("Cmax", "TWT"):
+        if f"target-{target_name}" in result_parts:
+            target = target_name
+            break
+    for case in loaded_cases:
+        case["target"] = target
+        case["dataset_name"] = dataset_name
+        case["dataset_type"] = dataset_type
+    return loaded_cases
 
 
 def average_values(
@@ -84,11 +108,13 @@ def average_values(
     value_key: str,
     makespan_weight: float,
     tardiness_weight: float,
+    baseline_cases: Iterable[dict[str, Any]] | None = None,
 ) -> dict[str, dict[str, float]]:
     totals: defaultdict[tuple[str, str], list[float]] = defaultdict(list)
+    baseline_cases = cases if baseline_cases is None else baseline_cases
     reference_cases = {
-        (str(case["test_set"]), str(case["test_name"]), str(case["neighborhood"])): case
-        for case in cases
+        (str(case["test_set"]), str(case["test_name"])): case
+        for case in baseline_cases
         if case["dispatch"] == "rand" and case["improve"] == "none"
     }
     for case in cases:
@@ -101,15 +127,8 @@ def average_values(
             reference_key = (
                 str(case["test_set"]),
                 str(case["test_name"]),
-                str(case["neighborhood"]),
             )
             reference_case = reference_cases.get(reference_key)
-            if reference_case is None:
-                # Schema 3 has no meaningless neighborhood variants for
-                # ``none``; use that single baseline for all neighborhoods.
-                reference_case = reference_cases.get(
-                    (reference_key[0], reference_key[1], "None")
-                )
             if reference_case is None:
                 continue
             if value_key == "relative_score":
@@ -161,7 +180,7 @@ def total_values(
 
 def plot_comparison(
     cases: list[dict[str, Any]],
-    test_set: str,
+    test_set: str | None,
     comparison_name: str,
     x_key: str,
     series_key: str,
@@ -169,8 +188,13 @@ def plot_comparison(
     output_file: Path,
     makespan_weight: float,
     tardiness_weight: float,
+    baseline_cases: list[dict[str, Any]] | None = None,
 ) -> None:
-    test_cases = [case for case in cases if case["test_set"] == test_set]
+    test_cases = (
+        cases
+        if test_set is None
+        else [case for case in cases if case["test_set"] == test_set]
+    )
     averages = (
         total_values(test_cases, x_key, series_key, value_key)
         if value_key == "computing_time_seconds"
@@ -181,6 +205,7 @@ def plot_comparison(
             value_key,
             makespan_weight,
             tardiness_weight,
+            baseline_cases,
         )
     )
     if not averages:
@@ -251,7 +276,10 @@ def plot_comparison(
     if horizontal:
         axis.set_xlabel(metric_label)
         axis.set_ylabel(comparison_name)
-        axis.set_yticks(positions, x_values)
+        axis.set_yticks(
+            positions,
+            ["none" if str(value) in {"None", "none"} else str(value) for value in x_values],
+        )
         axis.axvline(0, color="black", linewidth=0.8)
         finite_values = [
             value
@@ -264,14 +292,22 @@ def plot_comparison(
     else:
         axis.set_xlabel(comparison_name)
         axis.set_ylabel(metric_label)
-        axis.set_xticks(positions, x_values)
-    axis.legend(
-        title=series_key,
-        loc="upper center",
-        bbox_to_anchor=(0.5, -0.12),
-        borderaxespad=0,
-        ncol=min(len(series_values), 4),
+        axis.set_xticks(
+            positions,
+            ["none" if str(value) in {"None", "none"} else str(value) for value in x_values],
+        )
+    neighborhood_none_only = (
+        series_key == "neighborhood"
+        and len(series_values) == 1
+        and str(series_values[0]) in {"None", "none"}
     )
+    if not neighborhood_none_only:
+        axis.legend(
+            loc="upper center",
+            bbox_to_anchor=(0.5, -0.12),
+            borderaxespad=0,
+            ncol=min(len(series_values), 4),
+        )
     axis.grid(axis="y", alpha=0.25)
     axis.margins(y=0.15)
     figure.tight_layout(rect=(0, 0.08, 1, 1))
@@ -428,49 +464,192 @@ def write_spreadsheet(
     workbook.save(output_file)
 
 
+def plot_relative_computing_time(
+    cases: list[dict[str, Any]],
+    category_key: str,
+    output_file: Path,
+) -> None:
+    totals: defaultdict[str, list[float]] = defaultdict(list)
+    for case in cases:
+        totals[str(case[category_key])].append(float(case["computing_time_seconds"]))
+    averages = {
+        category: sum(values) / len(values)
+        for category, values in totals.items()
+        if values
+    }
+    if not averages:
+        return
+    fastest = min(averages.values())
+    categories = sorted(averages)
+    relative_times = [averages[category] / fastest for category in categories]
+
+    figure, axis = plt.subplots(figsize=(11, 6))
+    bars = axis.bar(categories, relative_times)
+    axis.bar_label(bars, labels=["" for _ in categories], padding=2)
+    axis.set_xlabel(category_key)
+    axis.set_ylabel("relative processing time")
+    axis.set_yticks([])
+    axis.grid(axis="y", alpha=0.25)
+    axis.margins(y=0.15)
+    figure.tight_layout()
+    output_file.parent.mkdir(parents=True, exist_ok=True)
+    figure.savefig(output_file, dpi=160)
+    plt.close(figure)
+
+
 def create_charts(
     cases: list[dict[str, Any]],
     output_directory: Path,
     makespan_weight: float,
     tardiness_weight: float,
 ) -> None:
-    for obsolete_comparison in ("algorithm", "heuristic"):
-        obsolete_directory = output_directory / obsolete_comparison
+    for obsolete_directory_name in (
+        "algorithm",
+        "heuristic",
+        "comparison",
+        "dispatch",
+        "improve",
+        "neighborhood",
+    ):
+        obsolete_directory = output_directory / obsolete_directory_name
         if obsolete_directory.is_dir():
             for obsolete_chart in obsolete_directory.glob("*.png"):
                 obsolete_chart.unlink()
-            with suppress(OSError):
-                obsolete_directory.rmdir()
 
-    test_sets = sorted({str(case["test_set"]) for case in cases})
-    comparisons = (
-        ("neighborhood", "neighborhood", "dispatch"),
-        ("dispatch", "dispatch", "neighborhood"),
-        ("improve", "improve", "dispatch"),
-    )
-    for comparison_name, x_key, series_key in comparisons:
-        for test_set in test_sets:
-            for value_key in (
-                # "score",
-                # "relative_score",
-                "relative_makespan",
-                "relative_tardiness",
-                # "initial_makespan",
-                # "initial_tardiness",
-                # "makespan",
-                # "tardiness",
-                "computing_time_seconds",
-            ):
+    dataset_names = sorted({str(case["dataset_name"]) for case in cases})
+    targets = sorted({str(case["target"]) for case in cases})
+
+    for dataset_name in dataset_names:
+        dataset_cases = [
+            case for case in cases if str(case["dataset_name"]) == dataset_name
+        ]
+        plot_relative_computing_time(
+            dataset_cases,
+            "dispatch",
+            output_directory / dataset_name / "computing-time-dispatch.png",
+        )
+        neighborhood_cases = [
+            case
+            for case in dataset_cases
+            if str(case["improve"]) not in {"none", "default"}
+            and str(case["neighborhood"]) not in {"None", "none"}
+        ]
+        plot_relative_computing_time(
+            neighborhood_cases,
+            "neighborhood",
+            output_directory / dataset_name / "computing-time-neighborhoods.png",
+        )
+
+        for target in targets:
+            target_cases = [
+                case
+                for case in dataset_cases
+                if str(case["target"]) == target
+            ]
+            metric = (
+                "relative_makespan"
+                if target.upper() == "CMAX"
+                else "relative_tardiness"
+            )
+            target_directory = output_directory / dataset_name / f"target-{target}"
+            dataset_types = sorted(
+                {str(case["dataset_type"]) for case in target_cases}
+            )
+
+            for dataset_type in dataset_types:
+                type_cases = [
+                    case
+                    for case in target_cases
+                    if str(case["dataset_type"]) == dataset_type
+                ]
+                dispatch_cases = [
+                    case
+                    for case in type_cases
+                    if str(case["improve"]) in {"none", "default"}
+                    and str(case["neighborhood"]) in {"None", "none"}
+                ]
                 plot_comparison(
-                    cases,
-                    test_set,
-                    comparison_name,
-                    x_key,
-                    series_key,
-                    value_key,
-                    output_directory / comparison_name / f"{test_set}_{value_key}.png",
+                    dispatch_cases,
+                    None,
+                    "dispatch",
+                    "dispatch",
+                    "neighborhood",
+                    metric,
+                    target_directory / "dispatch" / f"{dataset_type}.png",
                     makespan_weight,
                     tardiness_weight,
+                )
+
+                improve_cases = [
+                    case
+                    for case in type_cases
+                    if str(case["improve"]) not in {"none", "default"}
+                ]
+                plot_comparison(
+                    improve_cases,
+                    None,
+                    "improve",
+                    "improve",
+                    "dispatch",
+                    metric,
+                    target_directory
+                    / "improve"
+                    / f"{dataset_type}-dispatch.png",
+                    makespan_weight,
+                    tardiness_weight,
+                    type_cases,
+                )
+                neighborhood_chart = (
+                    target_directory
+                    / "improve"
+                    / f"{dataset_type}-neighborhood.png"
+                )
+                for dispatch in sorted(
+                    {str(case["dispatch"]) for case in improve_cases}
+                ):
+                    dispatch_cases = [
+                        case
+                        for case in improve_cases
+                        if str(case["dispatch"]) == dispatch
+                    ]
+                    plot_comparison(
+                        dispatch_cases,
+                        None,
+                        "neighborhood",
+                        "neighborhood",
+                        "improve",
+                        metric,
+                        target_directory
+                        / "improve"
+                        / f"{dataset_type}-neighborhood-{dispatch}.png",
+                        makespan_weight,
+                        tardiness_weight,
+                        type_cases,
+                    )
+                neighborhood_chart.unlink(missing_ok=True)
+
+                grouped_neighborhood_cases = [
+                    {
+                        **case,
+                        "dispatch_improve": (
+                            f"{case['dispatch']} / {case['improve']}"
+                        ),
+                    }
+                    for case in improve_cases
+                ]
+                plot_comparison(
+                    grouped_neighborhood_cases,
+                    None,
+                    "neighborhood",
+                    "neighborhood",
+                    "dispatch_improve",
+                    metric,
+                    target_directory
+                    / "improve"
+                    / f"{dataset_type}-neighborhood-all-dispatch.png",
+                    makespan_weight,
+                    tardiness_weight,
+                    type_cases,
                 )
 
 

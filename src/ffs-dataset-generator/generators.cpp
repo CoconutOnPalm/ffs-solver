@@ -360,13 +360,13 @@ void DefaultGenerator::generate(std::mt19937_64& gen) const {
 		// }
 
 		/* Cmax estimate */{
-			// sl::JobBuffer copy = job_buffer;
-			// sl::FlexibleFlowShop solver(production_line, std::move(copy));
-			// const double Cmax = solver.bpss().makespan();
-			// for (auto& job : *job_buffer.jobs()) {
-			// 	const double weight_zone = (weight_dist.b() - weight_dist.a() + 1) / (2 * job.weight());
-			// 	job.due_date(job.release_date() + Cmax / weight_zone);
-			// }
+			sl::JobBuffer copy = job_buffer;
+			sl::FlexibleFlowShop solver(production_line, std::move(copy));
+			const double Cmax = solver.bpss().makespan();
+			for (auto& job : *job_buffer.jobs()) {
+				const double weight_zone = (weight_dist.b() - weight_dist.a() + 1) / (2 * job.weight());
+				job.due_date(job.release_date() + Cmax / weight_zone);
+			}
 		}
 
 		sl::FlexibleFlowShop ffshop(std::move(production_line), std::move(job_buffer));
