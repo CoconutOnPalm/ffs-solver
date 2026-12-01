@@ -8,6 +8,7 @@ import json
 import math
 from collections import defaultdict
 from pathlib import Path
+from statistics import median
 from typing import Any, Iterable, Sequence
 
 import matplotlib.pyplot as plt
@@ -111,12 +112,17 @@ def average_values(
     baseline_cases: Iterable[dict[str, Any]] | None = None,
 ) -> dict[str, dict[str, float]]:
     totals: defaultdict[tuple[str, str], list[float]] = defaultdict(list)
-    baseline_cases = cases if baseline_cases is None else baseline_cases
-    reference_cases = {
-        (str(case["test_set"]), str(case["test_name"])): case
-        for case in baseline_cases
-        if case["dispatch"] == "rand" and case["improve"] == "none"
-    }
+    cases = list(cases)
+    baseline_cases = cases if baseline_cases is None else list(baseline_cases)
+    reference_cases: defaultdict[tuple[str, str], list[dict[str, Any]]] = (
+        defaultdict(list)
+    )
+    for case in baseline_cases:
+        if case["dispatch"] == "rand" and case["improve"] in {"none", "default"}:
+            reference_cases[
+                (str(case["test_set"]), str(case["test_name"]))
+            ].append(case)
+
     for case in cases:
         if value_key == "score":
             value = (
@@ -128,22 +134,25 @@ def average_values(
                 str(case["test_set"]),
                 str(case["test_name"]),
             )
-            reference_case = reference_cases.get(reference_key)
-            if reference_case is None:
+            reference_group = reference_cases.get(reference_key)
+            if not reference_group:
                 continue
             if value_key == "relative_score":
                 value = (
                     makespan_weight * float(case["makespan"])
                     + tardiness_weight * float(case["tardiness"])
                 )
-                reference_value = (
+                reference_value = median(
                     makespan_weight * float(reference_case["makespan"])
                     + tardiness_weight * float(reference_case["tardiness"])
+                    for reference_case in reference_group
                 )
             else:
                 metric = value_key.removeprefix("relative_")
                 value = float(case[metric])
-                reference_value = float(reference_case[metric])
+                reference_value = median(
+                    float(reference_case[metric]) for reference_case in reference_group
+                )
             if reference_value == 0:
                 if value == 0:
                     value = 0.0
@@ -157,7 +166,7 @@ def average_values(
 
     averages: defaultdict[str, dict[str, float]] = defaultdict(dict)
     for (x_value, series_value), values in totals.items():
-        averages[x_value][series_value] = sum(values) / len(values)
+        averages[x_value][series_value] = median(values)
     return dict(averages)
 
 
@@ -274,8 +283,6 @@ def plot_comparison(
             axis.bar_label(bars, labels=labels, padding=2, fontsize=7)
 
     if horizontal:
-        axis.set_xlabel(metric_label)
-        axis.set_ylabel(comparison_name)
         axis.set_yticks(
             positions,
             ["none" if str(value) in {"None", "none"} else str(value) for value in x_values],
@@ -290,8 +297,6 @@ def plot_comparison(
         maximum_deviation = max((abs(value) for value in finite_values), default=1.0)
         axis.set_xlim(-maximum_deviation * 1.15, maximum_deviation * 1.15)
     else:
-        axis.set_xlabel(comparison_name)
-        axis.set_ylabel(metric_label)
         axis.set_xticks(
             positions,
             ["none" if str(value) in {"None", "none"} else str(value) for value in x_values],
@@ -473,7 +478,7 @@ def plot_relative_computing_time(
     for case in cases:
         totals[str(case[category_key])].append(float(case["computing_time_seconds"]))
     averages = {
-        category: sum(values) / len(values)
+        category: median(values)
         for category, values in totals.items()
         if values
     }
@@ -486,8 +491,6 @@ def plot_relative_computing_time(
     figure, axis = plt.subplots(figsize=(11, 6))
     bars = axis.bar(categories, relative_times)
     axis.bar_label(bars, labels=["" for _ in categories], padding=2)
-    axis.set_xlabel(category_key)
-    axis.set_ylabel("relative processing time")
     axis.set_yticks([])
     axis.grid(axis="y", alpha=0.25)
     axis.margins(y=0.15)
@@ -495,6 +498,95 @@ def plot_relative_computing_time(
     output_file.parent.mkdir(parents=True, exist_ok=True)
     figure.savefig(output_file, dpi=160)
     plt.close(figure)
+
+
+def plot_dataset_type(
+    cases: list[dict[str, Any]],
+    dataset_type: str,
+    metric: str,
+    target_directory: Path,
+    makespan_weight: float,
+    tardiness_weight: float,
+) -> None:
+    dispatch_cases = [
+        case
+        for case in cases
+        if str(case["improve"]) in {"none", "default"}
+        and str(case["neighborhood"]) in {"None", "none"}
+    ]
+    plot_comparison(
+        dispatch_cases,
+        None,
+        "dispatch",
+        "dispatch",
+        "neighborhood",
+        metric,
+        target_directory / "dispatch" / f"{dataset_type}.png",
+        makespan_weight,
+        tardiness_weight,
+    )
+
+    improve_cases = [
+        case
+        for case in cases
+        if str(case["improve"]) not in {"none", "default"}
+    ]
+    plot_comparison(
+        improve_cases,
+        None,
+        "improve",
+        "improve",
+        "dispatch",
+        metric,
+        target_directory / "improve" / f"{dataset_type}-dispatch.png",
+        makespan_weight,
+        tardiness_weight,
+        cases,
+    )
+    old_neighborhood_chart = (
+        target_directory / "improve" / f"{dataset_type}-neighborhood.png"
+    )
+    for dispatch in sorted({str(case["dispatch"]) for case in improve_cases}):
+        dispatch_cases = [
+            case for case in improve_cases if str(case["dispatch"]) == dispatch
+        ]
+        plot_comparison(
+            dispatch_cases,
+            None,
+            "neighborhood",
+            "neighborhood",
+            "improve",
+            metric,
+            target_directory
+            / "improve"
+            / f"{dataset_type}-neighborhood-{dispatch}.png",
+            makespan_weight,
+            tardiness_weight,
+            cases,
+        )
+    old_neighborhood_chart.unlink(missing_ok=True)
+
+    grouped_neighborhood_cases = [
+        {
+            **case,
+            "dispatch_improve": f"{case['dispatch']} / {case['improve']}",
+        }
+        for case in improve_cases
+    ]
+    plot_comparison(
+        grouped_neighborhood_cases,
+        None,
+        "neighborhood",
+        "neighborhood",
+        "dispatch_improve",
+        metric,
+        target_directory
+        / "improve"
+        / f"{dataset_type}-neighborhood-all-dispatch.png",
+        makespan_weight,
+        tardiness_weight,
+        cases,
+    )
 
 
 def create_charts(
@@ -546,7 +638,7 @@ def create_charts(
                 for case in dataset_cases
                 if str(case["target"]) == target
             ]
-            metric = (
+            target_metric = (
                 "relative_makespan"
                 if target.upper() == "CMAX"
                 else "relative_tardiness"
@@ -562,95 +654,23 @@ def create_charts(
                     for case in target_cases
                     if str(case["dataset_type"]) == dataset_type
                 ]
-                dispatch_cases = [
-                    case
-                    for case in type_cases
-                    if str(case["improve"]) in {"none", "default"}
-                    and str(case["neighborhood"]) in {"None", "none"}
-                ]
-                plot_comparison(
-                    dispatch_cases,
-                    None,
-                    "dispatch",
-                    "dispatch",
-                    "neighborhood",
-                    metric,
-                    target_directory / "dispatch" / f"{dataset_type}.png",
-                    makespan_weight,
-                    tardiness_weight,
-                )
-
-                improve_cases = [
-                    case
-                    for case in type_cases
-                    if str(case["improve"]) not in {"none", "default"}
-                ]
-                plot_comparison(
-                    improve_cases,
-                    None,
-                    "improve",
-                    "improve",
-                    "dispatch",
-                    metric,
-                    target_directory
-                    / "improve"
-                    / f"{dataset_type}-dispatch.png",
-                    makespan_weight,
-                    tardiness_weight,
+                plot_dataset_type(
                     type_cases,
+                    dataset_type,
+                    target_metric,
+                    target_directory,
+                    makespan_weight,
+                    tardiness_weight,
                 )
-                neighborhood_chart = (
-                    target_directory
-                    / "improve"
-                    / f"{dataset_type}-neighborhood.png"
-                )
-                for dispatch in sorted(
-                    {str(case["dispatch"]) for case in improve_cases}
-                ):
-                    dispatch_cases = [
-                        case
-                        for case in improve_cases
-                        if str(case["dispatch"]) == dispatch
-                    ]
-                    plot_comparison(
-                        dispatch_cases,
-                        None,
-                        "neighborhood",
-                        "neighborhood",
-                        "improve",
-                        metric,
-                        target_directory
-                        / "improve"
-                        / f"{dataset_type}-neighborhood-{dispatch}.png",
+                if target.upper() == "TWT":
+                    plot_dataset_type(
+                        type_cases,
+                        dataset_type,
+                        "relative_makespan",
+                        target_directory / "Cmax",
                         makespan_weight,
                         tardiness_weight,
-                        type_cases,
                     )
-                neighborhood_chart.unlink(missing_ok=True)
-
-                grouped_neighborhood_cases = [
-                    {
-                        **case,
-                        "dispatch_improve": (
-                            f"{case['dispatch']} / {case['improve']}"
-                        ),
-                    }
-                    for case in improve_cases
-                ]
-                plot_comparison(
-                    grouped_neighborhood_cases,
-                    None,
-                    "neighborhood",
-                    "neighborhood",
-                    "dispatch_improve",
-                    metric,
-                    target_directory
-                    / "improve"
-                    / f"{dataset_type}-neighborhood-all-dispatch.png",
-                    makespan_weight,
-                    tardiness_weight,
-                    type_cases,
-                )
 
 
 def parse_arguments(arguments: Sequence[str] | None = None) -> argparse.Namespace:
