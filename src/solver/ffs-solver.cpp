@@ -28,6 +28,7 @@ int FFSSolver::run() {
 	}
 	const sl::FlexibleFlowShop solver = std::move(solver_exp.value());
 
+	FFS_INFO("target weights: TWT={}, Cmax={}", m_options.target().twt, m_options.target().cmax);
 	sl::Schedule schedule = run_dispatch(solver);
 	const double initial_makespan = schedule.makespan();
 	const double initial_tardiness = schedule.tardiness();
@@ -60,10 +61,19 @@ int FFSSolver::run() {
 }
 
 sl::Schedule FFSSolver::run_dispatch(const sl::FlexibleFlowShop& solver) {
+	DispatchBase* const dispatch = m_options.dispatching_rule();
+	FFS_ASSERT(dispatch);
+	if ((dispatch->opt_argc() > 0 && m_options.optimize_dispatch_params())) {
+		FFS_INFO("optimizing dispatch parameters for {}", dispatch->name());
+		Timer opt_timer;
+		dispatch->optimize_params(solver, m_options.target().twt, m_options.target().cmax);
+		const auto optimization_time = opt_timer.stop();
+		FFS_INFO("done in {}", optimization_time);
+	}
+	FFS_INFO("dispatching using {}", dispatch->name());
+	FFS_INFO("with parameters: {}", dispatch->param_string());
 	Timer timer;
-	FFS_INFO("dispatching using {}", m_options.dispatching_rule()->name());
-	FFS_INFO("with parameters: {}", m_options.dispatching_rule()->param_string());
-	sl::Schedule schedule = m_options.dispatching_rule()->dispatch(solver);
+	sl::Schedule schedule = dispatch->dispatch(solver);
 	const auto dispatch_time = timer.stop();
 	FFS_INFO("done in {}", dispatch_time);
 	if (!m_options.quiet()) {

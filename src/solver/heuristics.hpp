@@ -4,7 +4,10 @@
 
 #include "../utils.hpp"
 
-
+struct TargetWeights {
+	double twt{1.0};
+	double cmax{0.0};
+};
 
 class HeuristicBase {
 private:
@@ -47,7 +50,7 @@ protected:
 
 class NoImprovement : public HeuristicBase {
 public:
-	NoImprovement(const std::span<const std::string>) : HeuristicBase{"none"} {};
+	NoImprovement(const std::span<const std::string>, const TargetWeights&) : HeuristicBase{"none"} {};
 	virtual ~NoImprovement() = default;
 	virtual sl::ImprovementDiagnostics improve(sl::Schedule& schedule) const override {
 		return sl::ImprovementDiagnostics {
@@ -73,7 +76,7 @@ class LocalSearch : public HeuristicBase {
 	size_t m_depth{0};
 public:
 	// args: neighborhood, max iterations, stagnation tolerance, [tardiness w], [makespan w]
-	LocalSearch(const std::span<const std::string> args)
+	LocalSearch(const std::span<const std::string> args, const TargetWeights& target_w)
 		: HeuristicBase{"local search"} {
 		if (args.size() < argc() || args.size() > argc() + opt_argc()) {	
 			throw std::runtime_error(std::format("local search: invalid number of arguments. Required {}, got {}", argc(), args.size()));
@@ -84,6 +87,9 @@ public:
 		if (args.size() >= 4) {
 			m_depth = from_string<size_t>(args[3]);
 		}
+		m_tardiness_weight = target_w.twt;
+		m_makespan_weight = target_w.cmax;
+		// override if present
 		if (args.size() >= 5) {
 			m_tardiness_weight = from_string<double>(args[4]);
 		}
@@ -122,7 +128,7 @@ class TabuSearch : public HeuristicBase {
 	size_t m_depth;
 public:
 	// args: neighborhood, max iterations, stagnation tolerance, tabu size, [tardiness w], [makespan w]
-	TabuSearch(const std::span<const std::string> args)
+	TabuSearch(const std::span<const std::string> args, const TargetWeights& target_w)
 		: HeuristicBase{"tabu search"} {
 		if (args.size() < argc() || args.size() > argc() + opt_argc()) {	
 			throw std::runtime_error(std::format("tabu search: invalid number of arguments. Required {}, got {}", argc(), args.size()));
@@ -134,6 +140,9 @@ public:
 		if (args.size() >= 5) {
 			m_depth = from_string<size_t>(args[4]);
 		}
+		m_tardiness_weight = target_w.twt;
+		m_makespan_weight = target_w.cmax;
+		// override if present
 		if (args.size() >= 6) {
 			m_tardiness_weight = from_string<double>(args[5]);
 		}
@@ -175,7 +184,7 @@ class SimulatedAnnealing : public HeuristicBase {
 	size_t m_depth{0};
 public:
 	// args: neighborhood, max iterations, stagnation tolerance, initial temperature, cooling coefficient, [rng seed], [tardiness w], [makespan w]
-	SimulatedAnnealing(const std::span<const std::string> args)
+	SimulatedAnnealing(const std::span<const std::string> args, const TargetWeights& target_w)
 		: HeuristicBase{"simulated annealing"} {
 		if (args.size() < argc() || args.size() > argc() + opt_argc()) {	
 			throw std::runtime_error(std::format("simulated annealing: invalid number of arguments. Required {}, got {}", argc(), args.size()));
@@ -191,6 +200,9 @@ public:
 		if (args.size() >= 7) {
 			m_rng_seed = from_string<uint64_t>(args[6]);
 		}
+		m_tardiness_weight = target_w.twt;
+		m_makespan_weight = target_w.cmax;
+		// override if present
 		if (args.size() >= 8) {
 			m_tardiness_weight = from_string<double>(args[7]);
 		}

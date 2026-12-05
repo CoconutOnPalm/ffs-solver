@@ -14,6 +14,7 @@ public:
 	virtual ~DispatchBase() = default;
 
 	virtual sl::Schedule dispatch(const sl::FlexibleFlowShop& solver) const = 0;
+	virtual void optimize_params(const sl::FlexibleFlowShop& solver, const double tardiness_weight, const double makespan_weight, const uint64_t rand_seed = 0) {};
 	// only count additional arguments that must be provide via args
 	constexpr virtual size_t argc() const { return 0; }
 	constexpr virtual size_t opt_argc() const { return 0; }
@@ -48,8 +49,9 @@ public:
 	}
 	virtual ~BPSS() = default;
 	virtual sl::Schedule dispatch(const sl::FlexibleFlowShop& solver) const override {
-		return solver.bpss(m_safety_factor, K1);
+		return solver.bpss(m_safety_factor, K1, K2);
 	}
+	virtual void optimize_params(const sl::FlexibleFlowShop& solver, const double tardiness_weight, const double makespan_weight, const uint64_t rand_seed = 0);
 	constexpr virtual size_t opt_argc() const override { return 3; }
 
 	constexpr static std::string_view description() {

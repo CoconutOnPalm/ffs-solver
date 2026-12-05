@@ -74,6 +74,12 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 	parser.add_argument("--debug")
 		.help("enable debug logging")
 		.flag();
+	parser.add_argument("--target")
+		.help("<twt,makespan>/'twt'/'cmax' format target weights, defaulted to total weighted tardiness objective (twt aka 1.0,0.0)")
+		.default_value("twt");
+	parser.add_argument("--optimize-dispatch-params")
+		.help("attempts to achieve minimal solution for a dispatching rule by tuning its parameters, if applicable (currently this option only works for -d bpss)")
+		.flag();
 
 	parser.add_epilog(std::format("Neighborhoods: {}", HeuristicBase::neighborhood_map
 		| std::views::keys
@@ -95,6 +101,8 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 	m_options.improvement_heuristic(parser.get<std::vector<std::string>>("--improve"));
 	m_options.verbose(parser.get<bool>("--verbose"));
 	m_options.quiet(parser.get<bool>("--quiet"));
+	m_options.target(parser.get("--target"));
+	m_options.optimize_dispatch_params(parser.get<bool>("--optimize-dispatch-params"));
 
 	if (parser.is_used("-j")) {
 		size_t num_threads = static_cast<size_t>(parser.get<size_t>("-j"));

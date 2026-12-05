@@ -3,6 +3,7 @@
 #include <sstream>
 #include <optional>
 #include <chrono>
+#include <random>
 
 #include "macros.hpp"
 
@@ -17,6 +18,12 @@ inline T from_string(std::string_view arg) {
 	return value;
 }
 
+template <std::ranges::range RangeT>
+std::ranges::range_value_t<RangeT> random_pick(const RangeT& range, std::mt19937_64& gen) {
+	FFS_ASSERT(!range.empty());
+	std::uniform_int_distribution<size_t> dist(0, range.size()-1);
+	return range.at(dist(gen));
+}
 
 class Timer {
 	using timepoint_t = std::chrono::time_point<std::chrono::high_resolution_clock>;
@@ -55,3 +62,8 @@ struct std::formatter<Range<T>> : std::formatter<std::string> {
 		return std::format_to(ctx.out(), "[{}, {}]", range.a, range.b);
 	}
 };
+
+inline bool equal_lowercase(const std::string_view left, const std::string_view right) {
+	constexpr static auto lowercase = [](unsigned char c) { return std::tolower(c); };
+	return std::ranges::equal(left, right, std::ranges::equal_to{}, lowercase, lowercase);
+}
