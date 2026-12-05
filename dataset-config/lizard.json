@@ -36,6 +36,5 @@
     "min": 0.0,
     "max": 2000.0
   },
-  "deadline-safety-factor": 3.0,
   "no-setup-chance": 0.5
 }

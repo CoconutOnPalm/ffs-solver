@@ -11,11 +11,7 @@ from typing import Any
 
 RESULTS_DIRECTORY = Path(__file__).parent / "results"
 OUTPUT_DIRECTORY = RESULTS_DIRECTORY / "csv"
-DATASETS = {
-    "r0": "R0",
-    "TWT-impossible": "TI",
-    "TWT-possible": "TP",
-}
+DATASETS = ("R0", "TI", "TP")
 DATA_CATEGORIES = {
     "bulk-only": "bulk",
     "detail-only": "detail",
@@ -65,15 +61,12 @@ def export_results() -> int:
 
     for test_kind in ("dispatch-test", "improve-test"):
         for target in ("Cmax", "TWT"):
-            for directory_name, dataset_name in DATASETS.items():
-                dataset_directory = (
-                    RESULTS_DIRECTORY
-                    / test_kind
-                    / f"target-{target}"
-                    / "datasets"
-                    / directory_name
+            for dataset_name in DATASETS:
+                datasets_directory = (
+                    RESULTS_DIRECTORY / test_kind / f"target-{target}" / "datasets"
                 )
-                source_files = sorted(dataset_directory.glob("*.json"))
+                dataset_directory = datasets_directory / dataset_name
+                source_files = sorted(dataset_directory.rglob("*.json"))
                 categorized_files = {
                     category: [
                         path
