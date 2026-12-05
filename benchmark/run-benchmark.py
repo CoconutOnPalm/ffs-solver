@@ -25,6 +25,7 @@ DEFAULT_OUTPUT = Path("benchmark") / "results.json"
 BENCHMARK_OPTIONS = {
     "dispatch": (
         ("bpss", ("bpss",)),
+        ("optimized bpss", ("bpss",)),
         ("rand", ("rand", "0")),
         ("erd", ("erd",)),
         ("edd", ("edd",)),
@@ -39,9 +40,6 @@ BENCHMARK_OPTIONS = {
                 "{neighborhood}",
                 "1000",
                 "20",
-                "0",
-                "{tardiness_weight}",
-                "{makespan_weight}",
             ),
         ),
         (
@@ -51,9 +49,6 @@ BENCHMARK_OPTIONS = {
                 "1000",
                 "20",
                 "7",
-                "0",
-                "{tardiness_weight}",
-                "{makespan_weight}",
             ),
         ),
         (
@@ -64,18 +59,10 @@ BENCHMARK_OPTIONS = {
                 "20",
                 "15.0",
                 "0.98",
-                "0",
-                "0",
-                "{tardiness_weight}",
-                "{makespan_weight}",
             ),
         ),
     ),
-    "neighborhoods": ("N5", "adjacent", "CT", "CE3P", "ICT", "HN5"),
-}
-TARGET_WEIGHTS = {
-    "Cmax": ("0.0", "1.0"),
-    "TWT": ("1.0", "0.0"),
+    "neighborhoods": ("N5", "adjacent", "CT", "CE3P", "ICT", "HN5", "ECET"),
 }
 
 
@@ -123,14 +110,8 @@ class BenchmarkRun:
 def _format_setup(
     setup: Sequence[str],
     neighborhood: str | None,
-    target: str,
 ) -> tuple[str, ...]:
-    tardiness_weight, makespan_weight = TARGET_WEIGHTS[target]
-    values = {
-        "neighborhood": neighborhood or "",
-        "makespan_weight": makespan_weight,
-        "tardiness_weight": tardiness_weight,
-    }
+    values = {"neighborhood": neighborhood or ""}
     return tuple(argument.format(**values) for argument in setup)
 
 
@@ -147,7 +128,7 @@ def build_configurations(
     excluded_options: set[tuple[str, str]] | None = None,
     disabled_categories: set[str] | None = None,
 ) -> list[SolverConfiguration]:
-    if target not in TARGET_WEIGHTS:
+    if target not in ("Cmax", "TWT"):
         raise ValueError(f"Unsupported target: {target}")
 
     excluded_options = excluded_options or set()
@@ -191,7 +172,7 @@ def build_configurations(
                     dispatch=algorithm,
                     dispatch_args=dispatch_setup,
                     improve=heuristic,
-                    improve_args=_format_setup(improve_setup, neighborhood, target),
+                    improve_args=_format_setup(improve_setup, neighborhood),
                     neighborhood=neighborhood,
                 )
             )
@@ -246,6 +227,7 @@ def run_case(
     test_set: str,
     input_file: Path,
     configuration: SolverConfiguration,
+    target: str,
     jobs: tuple[str, ...] | None = None,
 ) -> BenchmarkCase:
     """Run one dataset case and read metrics from the solver's result file."""
@@ -254,6 +236,13 @@ def run_case(
         result_file = temporary_path / "result.json"
         command = [
             str(solver),
+            "--target",
+            target.lower(),
+            *(
+                ("--optimize-dispatch-params",)
+                if configuration.dispatch == "optimized bpss"
+                else ()
+            ),
             *(
                 ("-d", *configuration.dispatch_args)
                 if configuration.dispatch != "default"
@@ -348,6 +337,7 @@ def run_benchmarks(
     dataset_directory: Path,
     tests: list[tuple[str, Path]],
     configurations: list[SolverConfiguration],
+    target: str,
     jobs: tuple[str, ...] | None = None,
 ) -> list[BenchmarkCase]:
     total_runs = len(tests) * len(configurations)
@@ -386,6 +376,7 @@ def run_benchmarks(
                 test_set,
                 input_file,
                 configuration,
+                target,
                 jobs,
             )
         )
@@ -418,7 +409,7 @@ def parse_arguments(arguments: Sequence[str] | None = None) -> argparse.Namespac
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument(
         "--target",
-        choices=tuple(TARGET_WEIGHTS),
+        choices=("Cmax", "TWT"),
         default="Cmax",
         help="objective optimized by improvement heuristics (default: Cmax)",
     )
@@ -488,6 +479,7 @@ def main(arguments: Sequence[str] | None = None) -> None:
         options.dataset_dir,
         tests,
         configurations,
+        options.target,
         options.jobs,
     )
     write_results(
