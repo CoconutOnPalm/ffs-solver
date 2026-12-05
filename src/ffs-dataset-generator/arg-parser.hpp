@@ -2,6 +2,7 @@
 
 #include <nlohmann/json.hpp>
 #include "program-options.hpp"
+#include "generators.hpp"
 
 class ArgParser {
 private:
@@ -9,6 +10,12 @@ private:
 	ProgramOptions m_options;
 
 public:
+
+	const static inline std::map<std::string, std::function<std::unique_ptr<GeneratorBase>(const ProgramOptions&)>> generator_map = {
+		{"R0", [](const ProgramOptions& options){ return std::make_unique<R0Generator>(options); }},
+		{"TI", [](const ProgramOptions& options){ return std::make_unique<TIGenerator>(options); }},
+		{"TP", [](const ProgramOptions& options){ return std::make_unique<TPGenerator>(options); }},
+	};
 
 	ArgParser() = default;
 	~ArgParser() = default;

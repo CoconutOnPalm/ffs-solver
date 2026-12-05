@@ -9,6 +9,9 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 	parser.add_argument("-d", "--output-dir")
 		.help("dataset ouput directory, default='ffs-dataset/'")
 		.default_value("ffs-dataset");
+	parser.add_argument("-g", "--generator")
+		.help(std::format("generator type, one of {}", generator_map | std::views::keys))
+		.default_value("TP");
 	parser.add_argument("-n")
 		.help("number of generated cases")
 		.scan<'u', size_t>()
@@ -29,6 +32,7 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 
 	parser.parse_args(argc, argv);
 
+	m_options.generator = parser.get("-g");
 	m_options.rng_seed = std::stoull(parser.get("--seed"));
 	m_options.n_cases = parser.get<size_t>("-n");
 	m_options.dataset_dir = parser.get("-d");
@@ -45,6 +49,7 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 	config_range(config, "stages", m_options.stage_count);
 	config_range(config, "machines-per-stage", m_options.machines_per_stage);
 	config_range(config, "bulk-order-size", m_options.bulk_order_size);
+	config_value(config, "bulk-order-contribution", m_options.bulk_order_contribution);
 	config_range(config, "jobs", m_options.job_count);
 	config_range(config, "product-types", m_options.product_type_count);
 	config_range(config, "machine-speed", m_options.machine_speed);
