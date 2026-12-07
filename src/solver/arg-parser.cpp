@@ -35,8 +35,7 @@ static_assert(Describable<SimulatedAnnealing>);
 #endif
 
 
-const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
-{
+const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[]) {
 	argparse::ArgumentParser parser("ffs-solver", std::format("version {}", SOLVER_VERSION));
 
 	parser.add_argument("file")

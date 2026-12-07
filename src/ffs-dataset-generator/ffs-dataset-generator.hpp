@@ -4,7 +4,6 @@
 
 
 class FFSDatasetGenerator {
-private:
 	ProgramOptions m_options;
 
 public:

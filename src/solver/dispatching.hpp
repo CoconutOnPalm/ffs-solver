@@ -5,7 +5,6 @@
 #include "../utils.hpp"
 
 class DispatchBase {
-private:
 	const std::string m_name;
 protected:
 	std::string m_param_string;

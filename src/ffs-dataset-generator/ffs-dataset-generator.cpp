@@ -12,8 +12,8 @@
 
 
 FFSDatasetGenerator::FFSDatasetGenerator(const ProgramOptions& options) 
-	: m_options(options) {
-}
+	: m_options(options) 
+{}
 
 int FFSDatasetGenerator::run() {
 	auto func_it = ArgParser::generator_map.find(m_options.generator);

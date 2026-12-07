@@ -8,8 +8,6 @@
 
 
 class ProgramOptions {
-private:
-
 	const std::map<std::string, std::function<std::unique_ptr<DispatchBase>(const std::span<const std::string>)>> dispatch_map = {
 		{ "bpss", [](const std::span<const std::string> args) { return std::make_unique<BPSS>(args); } },
 		{ "rand", [](const std::span<const std::string> args) { return std::make_unique<RandomOrder>(args); } },

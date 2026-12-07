@@ -4,7 +4,6 @@
 #include <fstream>
 
 const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[]) {
-
 	argparse::ArgumentParser parser("dataset-generator", "0.1");
 	parser.add_argument("-d", "--output-dir")
 		.help("dataset ouput directory, default='ffs-dataset/'")

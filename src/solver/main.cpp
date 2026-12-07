@@ -4,8 +4,7 @@
 #include "ffs-solver.hpp"
 #include "../utils.hpp"
 
-int main(const int argc, const char* const argv[])
-{
+int main(const int argc, const char* const argv[]) {
 	FFS_LOG_LEVEL(LogLevel::Info);
 	ArgParser parser;
 	try {

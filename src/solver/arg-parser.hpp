@@ -6,8 +6,6 @@
 
 
 class ArgParser {
-private:
-
 	ProgramOptions m_options;
 
 public:

@@ -11,8 +11,6 @@ protected:
 	const ProgramOptions& m_options;
 public:
 	GeneratorBase(const ProgramOptions& options) : m_options(options) {}
-	// virtual void generate_uniform(std::mt19937_64& gen) const = 0;
-	// virtual void generate_normal(std::mt19937_64& gen) const = 0;
 	virtual void generate(std::mt19937_64& gen) const = 0;
 };
 

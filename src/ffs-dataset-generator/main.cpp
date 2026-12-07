@@ -2,7 +2,6 @@
 #include "arg-parser.hpp"
 
 
-
 int main(const int argc, const char* const argv[]) {
 	FFS_LOG_LEVEL(LogLevel::Info);
 	ArgParser parser;

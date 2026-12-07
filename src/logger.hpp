@@ -9,8 +9,8 @@
 #include "macros.hpp"
 
 
-namespace _internal
-{
+namespace _internal {
+
 // TODO: move to a global declaration file
 	#ifdef NDEBUG
 #define FFS_RELEASE
@@ -38,7 +38,6 @@ namespace _internal
 	private:
 
 		static inline std::mutex print_mutex;
-		// bool m_destroyed{ false };
 
 		constexpr static inline const char* const BLUE = "\033[34m";	// prefix
 		constexpr static inline const char* const CYAN = "\033[36m";	// debug color

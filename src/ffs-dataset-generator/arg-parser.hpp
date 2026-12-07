@@ -5,7 +5,6 @@
 #include "generators.hpp"
 
 class ArgParser {
-private:
 
 	ProgramOptions m_options;
 

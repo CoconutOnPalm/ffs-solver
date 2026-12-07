@@ -10,7 +10,6 @@ struct TargetWeights {
 };
 
 class HeuristicBase {
-private:
 	const std::string m_name;
 protected:
 	std::string m_param_string;

@@ -22,8 +22,8 @@
 	} while (false)
 
 // TODO: remove after full g++-16 support for the latest Ubuntu LTS
-namespace _internal
-{
+namespace _internal {
+
 	template <typename... Args>
 	void _assert(const bool result, const std::string_view expression, const std::source_location location, const std::format_string<Args...> format_str = "", Args&&... args)
 	{
