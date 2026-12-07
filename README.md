@@ -9,7 +9,7 @@ This project is a part of my engineering thesis (see <TODO: pdf reference>)
 ## Requirements
 
 required:
- - `C++23` or higher
+ - `C++26` or higher
  - `cmake version ≥ 4.2`
  - `python 3.14+`
 
