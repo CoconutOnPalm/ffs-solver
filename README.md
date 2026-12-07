@@ -37,6 +37,11 @@ cmake -S . -B build
 cmake --build ./build/ -j `nproc`
 ```
 
+Optionally, install it with
+```sh
+sudo cmake --install build
+```
+
 ## Usage
 
 ### ffs-solver

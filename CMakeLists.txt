@@ -28,11 +28,13 @@ file(GLOB_RECURSE FFS_DATASET_GENERATOR_SRC src/ffs-dataset-generator/*.cpp)
 FetchContent_Declare (
    argparse
    GIT_REPOSITORY https://github.com/p-ranav/argparse.git
+   GIT_TAG v3.2
 )
 
 FetchContent_Declare (
    nlohmann_json
    GIT_REPOSITORY https://github.com/nlohmann/json.git
+   GIT_TAG v3.12.0
 )
 
 FetchContent_MakeAvailable(argparse nlohmann_json)
