@@ -1,707 +1,954 @@
 #!/usr/bin/env python3
-"""Create benchmark comparison charts from ``run_benchmark.py`` results."""
+"""Plot median benchmark changes from the combined results CSV."""
 
 from __future__ import annotations
 
 import argparse
-import json
+import csv
 import math
 from collections import defaultdict
+from dataclasses import dataclass
 from pathlib import Path
 from statistics import median
-from typing import Any, Iterable, Sequence
+from typing import Iterator, Sequence
 
 import matplotlib.pyplot as plt
-from openpyxl import Workbook
-from openpyxl.utils import get_column_letter
 
 
-DEFAULT_RESULTS = Path("benchmark") / "results"
-DEFAULT_OUTPUT_DIRECTORY = Path("benchmark") / "plots"
+SCRIPT_DIRECTORY = Path(__file__).parent
+DEFAULT_RESULTS_FILE = SCRIPT_DIRECTORY / "results" / "csv" / "all-results.csv"
+DEFAULT_OUTPUT_DIRECTORY = SCRIPT_DIRECTORY / "plots2"
+DATASETS = ("R0", "TI", "TP")
+TARGETS = ("Cmax", "TWT")
+TREE_LEVEL_SPACING = 0.2
+TREE_LABEL_OFFSET = 0.04
+REQUIRED_COLUMNS = {
+    "dataset",
+    "target",
+    "test_type",
+    "dataset_category",
+    "test_set",
+    "test_name",
+    "dispatching",
+    "improvement",
+    "neighborhood",
+    "initial_makespan",
+    "initial_tardiness",
+    "makespan",
+    "tardiness",
+    "computing_time_seconds",
+}
 
 
-def load_cases(results_file: Path) -> list[dict[str, Any]]:
-    """Load flat case records from current or legacy benchmark results."""
-    if results_file.is_dir():
-        cases: list[dict[str, Any]] = []
-        for result_file in sorted(results_file.rglob("*.json")):
-            cases.extend(load_cases(result_file))
-        return cases
+@dataclass(frozen=True)
+class Result:
+    dataset: str
+    target: str
+    test_type: str
+    dataset_category: str
+    test_set: str
+    test_name: str
+    dispatching: str
+    improvement: str
+    neighborhood: str
+    initial_makespan: float
+    initial_tardiness: float
+    makespan: float
+    tardiness: float
+    computing_time_seconds: float
 
-    data = json.loads(results_file.read_text(encoding="utf-8"))
-    schema_version = data.get("schema_version")
-    if schema_version not in (1, 2, 3, 4):
-        raise ValueError("Unsupported benchmark schema; run run_benchmark.py first")
-    cases = data.get("tests")
-    if not isinstance(cases, list) or not cases:
-        raise ValueError(f"No benchmark cases found in {results_file}")
-    if schema_version == 4:
-        loaded_cases = [case for case in cases if isinstance(case, dict)]
-    elif schema_version == 3:
-        loaded_cases = [
-            {
-                **case,
-                "dispatch": case["dispatch_algorithm"],
-                "improve": case["improve_algorithm"],
-            }
-            for case in cases
-            if isinstance(case, dict)
-        ]
-    elif schema_version == 2:
-        loaded_cases = [
-            {
-                **case,
-                "dispatch": (
-                    case["dispatch"] if "dispatch" in case else case["algorithm"]
-                ),
-                "improve": (
-                    case["improve"] if "improve" in case else case["heuristic"]
-                ),
-            }
-            for case in cases
-            if isinstance(case, dict)
-        ]
-    else:
-        legacy_configuration = {
-            "algorithm": data.get("algorithm"),
-            "heuristic": data.get("heuristic"),
-            "max_iterations": data.get("max_iterations"),
-            "neighborhood": data.get("neighborhood"),
-        }
-        if any(value is None for value in legacy_configuration.values()):
-            raise ValueError(f"Incomplete schema 1 benchmark configuration in {results_file}")
-        loaded_cases = [
-            {
-                **case,
-                "dispatch": case.get("algorithm", legacy_configuration["algorithm"]),
-                "improve": case.get("heuristic", legacy_configuration["heuristic"]),
-            }
-            for case in cases
-            if isinstance(case, dict)
-        ]
+    @property
+    def instance_key(self) -> tuple[str, str, str, str, str]:
+        return (
+            self.dataset,
+            self.target,
+            self.dataset_category,
+            self.test_set,
+            self.test_name,
+        )
 
-    dataset_parts = Path(str(data.get("dataset_directory", ""))).parts
+    @property
+    def strategy(self) -> str:
+        if self.improvement in {"", "none", "default"}:
+            return self.dispatching
+        return f"{self.dispatching} / {self.improvement}"
+
+    @property
+    def target_fields(self) -> tuple[str, str]:
+        if self.target == "Cmax":
+            return "initial_makespan", "makespan"
+        return "initial_tardiness", "tardiness"
+
+    @property
+    def final_target(self) -> float:
+        return getattr(self, self.target_fields[1])
+
+
+@dataclass(frozen=True)
+class MedianChanges:
+    initial: float | None
+    final: float | None
+    initial_optimal: bool = False
+    final_optimal: bool = False
+
+
+@dataclass(frozen=True)
+class ChartData:
+    dataset_changes: dict[tuple[str, str], dict[str, dict[str, MedianChanges]]]
+    neighborhood_changes: dict[tuple[str, str], float]
+    processing_times: dict[str, dict[str, float]]
+    tp_mixed_twt_makespan: dict[str, MedianChanges]
+
+
+@dataclass
+class ChangeSamples:
+    initial_changes: list[float]
+    final_changes: list[float]
+    initial_targets: list[float]
+    final_targets: list[float]
+
+
+def _number(value: str | None, column: str, row_number: int) -> float:
+    if value is None or not value.strip():
+        raise ValueError(f"Missing {column} value on CSV row {row_number}")
     try:
-        datasets_index = dataset_parts.index("datasets")
-        dataset_name = dataset_parts[datasets_index + 1]
-        dataset_type = dataset_parts[datasets_index + 2]
-    except (ValueError, IndexError):
-        dataset_name = "dataset"
-        dataset_type = "dataset"
-
-    target = str(data.get("target", "target"))
-    result_parts = results_file.parts
-    for target_name in ("Cmax", "TWT"):
-        if f"target-{target_name}" in result_parts:
-            target = target_name
-            break
-    for case in loaded_cases:
-        case["target"] = target
-        case["dataset_name"] = dataset_name
-        case["dataset_type"] = dataset_type
-    return loaded_cases
+        parsed = float(value.replace(",", "."))
+    except ValueError as error:
+        raise ValueError(
+            f"Invalid {column} value {value!r} on CSV row {row_number}"
+        ) from error
+    if not math.isfinite(parsed):
+        raise ValueError(f"Non-finite {column} value on CSV row {row_number}")
+    return parsed
 
 
-def average_values(
-    cases: Iterable[dict[str, Any]],
-    x_key: str,
-    series_key: str,
-    value_key: str,
-    makespan_weight: float,
-    tardiness_weight: float,
-    baseline_cases: Iterable[dict[str, Any]] | None = None,
-) -> dict[str, dict[str, float]]:
-    totals: defaultdict[tuple[str, str], list[float]] = defaultdict(list)
-    cases = list(cases)
-    baseline_cases = cases if baseline_cases is None else list(baseline_cases)
-    reference_cases: defaultdict[tuple[str, str], list[dict[str, Any]]] = (
-        defaultdict(list)
+def iter_results(results_file: Path) -> Iterator[Result]:
+    """Stream rows from one combined CSV file."""
+    with results_file.open(encoding="utf-8", newline="") as input_file:
+        reader = csv.DictReader(input_file)
+        if reader.fieldnames is None:
+            raise ValueError(f"No CSV header found in {results_file}")
+        missing_columns = REQUIRED_COLUMNS.difference(reader.fieldnames)
+        if missing_columns:
+            raise ValueError(
+                f"{results_file} is missing columns: "
+                f"{', '.join(sorted(missing_columns))}"
+            )
+
+        row_count = 0
+        for row_number, row in enumerate(reader, start=2):
+            if None in row:
+                raise ValueError(f"Malformed CSV row {row_number} in {results_file}")
+            row_count += 1
+            dataset = (row.get("dataset") or "").strip()
+            target = (row.get("target") or "").strip()
+            test_type = (row.get("test_type") or "").strip()
+            category = (row.get("dataset_category") or "").strip()
+            if dataset not in DATASETS or target not in TARGETS:
+                raise ValueError(
+                    f"Unexpected dataset/target on CSV row {row_number}: "
+                    f"{dataset!r}/{target!r}"
+                )
+            if test_type not in {"dispatch", "improve"}:
+                raise ValueError(
+                    f"Unexpected test_type on CSV row {row_number}: {test_type!r}"
+                )
+            if not category:
+                raise ValueError(f"Missing dataset_category on CSV row {row_number}")
+
+            yield Result(
+                dataset=dataset,
+                target=target,
+                test_type=test_type,
+                dataset_category=category,
+                test_set=(row.get("test_set") or "").strip(),
+                test_name=(row.get("test_name") or "").strip(),
+                dispatching=(row.get("dispatching") or "").strip(),
+                improvement=(row.get("improvement") or "").strip(),
+                neighborhood=(row.get("neighborhood") or "").strip() or "none",
+                initial_makespan=_number(
+                    row.get("initial_makespan"), "initial_makespan", row_number
+                ),
+                initial_tardiness=_number(
+                    row.get("initial_tardiness"), "initial_tardiness", row_number
+                ),
+                makespan=_number(row.get("makespan"), "makespan", row_number),
+                tardiness=_number(row.get("tardiness"), "tardiness", row_number),
+                computing_time_seconds=_number(
+                    row.get("computing_time_seconds"),
+                    "computing_time_seconds",
+                    row_number,
+                ),
+            )
+        if row_count == 0:
+            raise ValueError(f"No benchmark rows found in {results_file}")
+
+
+def _relative_improvement(baseline: float, value: float) -> float | None:
+    if baseline == 0:
+        return 0.0 if value == 0 else None
+    return (baseline - value) / baseline * 100
+
+
+def summarize_results(
+    results_file: Path,
+) -> ChartData:
+    """Pair rows with baselines, select neighborhoods, and aggregate medians."""
+    baselines: dict[
+        tuple[str, str, str, str, str], tuple[float, float, float, float]
+    ] = {}
+    for result in iter_results(results_file):
+        if (
+            result.test_type == "dispatch"
+            and result.dispatching == "rand"
+            and result.improvement in {"none", "default"}
+        ):
+            if result.instance_key in baselines:
+                raise ValueError(
+                    f"Multiple random baselines found for {result.instance_key}"
+                )
+            baselines[result.instance_key] = (
+                getattr(result, result.target_fields[0]),
+                getattr(result, result.target_fields[1]),
+                result.initial_makespan,
+                result.makespan,
+            )
+
+    values: defaultdict[tuple[str, str, str, str], ChangeSamples] = defaultdict(
+        lambda: ChangeSamples([], [], [], [])
     )
-    for case in baseline_cases:
-        if case["dispatch"] == "rand" and case["improve"] in {"none", "default"}:
-            reference_cases[
-                (str(case["test_set"]), str(case["test_name"]))
-            ].append(case)
+    neighborhood_values: defaultdict[tuple[str, str], list[float]] = defaultdict(list)
+    processing_time_values: defaultdict[tuple[str, str], list[float]] = defaultdict(list)
+    tp_mixed_twt_makespan_values: defaultdict[str, ChangeSamples] = defaultdict(
+        lambda: ChangeSamples([], [], [], [])
+    )
+    best_neighborhoods: dict[
+        tuple[str, str, str, str, str, str, str], Result
+    ] = {}
 
-    for case in cases:
-        if value_key == "score":
-            value = (
-                makespan_weight * float(case["makespan"])
-                + tardiness_weight * float(case["tardiness"])
-            )
-        elif value_key in {"relative_score", "relative_makespan", "relative_tardiness"}:
-            reference_key = (
-                str(case["test_set"]),
-                str(case["test_name"]),
-            )
-            reference_group = reference_cases.get(reference_key)
-            if not reference_group:
+    for result in iter_results(results_file):
+        if result.test_type == "dispatch":
+            if result.improvement not in {"none", "default"}:
                 continue
-            if value_key == "relative_score":
-                value = (
-                    makespan_weight * float(case["makespan"])
-                    + tardiness_weight * float(case["tardiness"])
+            baseline_values = baselines.get(result.instance_key)
+            if baseline_values is None:
+                raise ValueError(
+                    f"No matching random baseline for {result.instance_key}"
                 )
-                reference_value = median(
-                    makespan_weight * float(reference_case["makespan"])
-                    + tardiness_weight * float(reference_case["tardiness"])
-                    for reference_case in reference_group
+            initial = _relative_improvement(
+                baseline_values[0], getattr(result, result.target_fields[0])
+            )
+            final = _relative_improvement(
+                baseline_values[1], getattr(result, result.target_fields[1])
+            )
+            samples = values[
+                (result.dataset, result.target, result.dataset_category, result.strategy)
+            ]
+            if initial is not None:
+                samples.initial_changes.append(initial)
+            if final is not None:
+                samples.final_changes.append(final)
+            samples.initial_targets.append(getattr(result, result.target_fields[0]))
+            samples.final_targets.append(getattr(result, result.target_fields[1]))
+            if (
+                result.dataset == "TP"
+                and result.target == "TWT"
+                and result.dataset_category == "mixed"
+            ):
+                initial_change = _relative_improvement(
+                    baseline_values[2], result.initial_makespan
                 )
-            else:
-                metric = value_key.removeprefix("relative_")
-                value = float(case[metric])
-                reference_value = median(
-                    float(reference_case[metric]) for reference_case in reference_group
+                final_change = _relative_improvement(
+                    baseline_values[3], result.makespan
                 )
-            if reference_value == 0:
-                if value == 0:
-                    value = 0.0
-                else:
-                    continue
-            else:
-                value = (reference_value - value) / reference_value * 100
-        else:
-            value = float(case[value_key])
-        totals[(str(case[x_key]), str(case[series_key]))].append(value)
+                makespan_samples = tp_mixed_twt_makespan_values[result.strategy]
+                if initial_change is not None:
+                    makespan_samples.initial_changes.append(initial_change)
+                if final_change is not None:
+                    makespan_samples.final_changes.append(final_change)
+                makespan_samples.initial_targets.append(result.initial_makespan)
+                makespan_samples.final_targets.append(result.makespan)
+            processing_time_values[("dispatching", result.dispatching)].append(
+                result.computing_time_seconds
+            )
+            continue
 
-    averages: defaultdict[str, dict[str, float]] = defaultdict(dict)
-    for (x_value, series_value), values in totals.items():
-        averages[x_value][series_value] = median(values)
-    return dict(averages)
+        if result.improvement in {"none", "default"}:
+            continue
+        baseline_values = baselines.get(result.instance_key)
+        if baseline_values is None:
+            raise ValueError(f"No matching random baseline for {result.instance_key}")
 
-
-def total_values(
-    cases: Iterable[dict[str, Any]],
-    x_key: str,
-    series_key: str,
-    value_key: str,
-) -> dict[str, dict[str, float]]:
-    totals: defaultdict[tuple[str, str], float] = defaultdict(float)
-    for case in cases:
-        key = (str(case[x_key]), str(case[series_key]))
-        totals[key] += float(case[value_key])
-
-    values_by_category: defaultdict[str, dict[str, float]] = defaultdict(dict)
-    for (x_value, series_value), value in totals.items():
-        values_by_category[x_value][series_value] = value
-    return dict(values_by_category)
-
-
-def plot_comparison(
-    cases: list[dict[str, Any]],
-    test_set: str | None,
-    comparison_name: str,
-    x_key: str,
-    series_key: str,
-    value_key: str,
-    output_file: Path,
-    makespan_weight: float,
-    tardiness_weight: float,
-    baseline_cases: list[dict[str, Any]] | None = None,
-) -> None:
-    test_cases = (
-        cases
-        if test_set is None
-        else [case for case in cases if case["test_set"] == test_set]
-    )
-    averages = (
-        total_values(test_cases, x_key, series_key, value_key)
-        if value_key == "computing_time_seconds"
-        else average_values(
-            test_cases,
-            x_key,
-            series_key,
-            value_key,
-            makespan_weight,
-            tardiness_weight,
-            baseline_cases,
+        neighborhood_change = _relative_improvement(
+            baseline_values[1], result.final_target
         )
-    )
-    if not averages:
-        return
-    initial_tardiness_averages = (
-        average_values(
-            test_cases,
-            x_key,
-            series_key,
-            "initial_tardiness",
-            makespan_weight,
-            tardiness_weight,
+        if (
+            neighborhood_change is not None
+            and result.neighborhood not in {"", "none", "default"}
+        ):
+            neighborhood_values[
+                (result.improvement, result.neighborhood)
+            ].append(neighborhood_change)
+        processing_time_values[("improvement", result.improvement)].append(
+            result.computing_time_seconds
         )
-        if value_key == "relative_tardiness"
-        else {}
-    )
+        if result.neighborhood not in {"", "none", "default"}:
+            processing_time_values[("neighborhood", result.neighborhood)].append(
+                result.computing_time_seconds
+            )
 
-    x_values = sorted(averages)
-    series_values = sorted({series for values in averages.values() for series in values})
-    if not series_values:
-        return
-    width = 0.8 / max(len(series_values), 1)
-    positions = list(range(len(x_values)))
+        best_key = (
+            result.dataset,
+            result.target,
+            result.dataset_category,
+            result.test_set,
+            result.test_name,
+            result.dispatching,
+            result.improvement,
+        )
+        current_best = best_neighborhoods.get(best_key)
+        if (
+            current_best is None
+            or result.final_target < current_best.final_target
+            or (
+                result.final_target == current_best.final_target
+                and result.neighborhood < current_best.neighborhood
+            )
+        ):
+            best_neighborhoods[best_key] = result
 
-    horizontal = value_key.startswith("relative_")
-    figure, axis = plt.subplots(figsize=(11, 6) if not horizontal else (11, 8))
-    metric_labels = {
-        "score": "score",
-        "relative_score": "improvement",
-        "makespan": "makespan",
-        "tardiness": "tardiness",
-        "relative_makespan": "improvement in makespan",
-        "relative_tardiness": "improvement in tardiness",
-        "initial_makespan": "initial makespan",
-        "initial_tardiness": "initial tardiness",
-        "computing_time_seconds": "total processing time",
+    for result in best_neighborhoods.values():
+        baseline_values = baselines[result.instance_key]
+        initial = _relative_improvement(
+            baseline_values[0], getattr(result, result.target_fields[0])
+        )
+        final = _relative_improvement(
+            baseline_values[1], getattr(result, result.target_fields[1])
+        )
+        samples = values[
+            (result.dataset, result.target, result.dataset_category, result.strategy)
+        ]
+        if initial is not None:
+            samples.initial_changes.append(initial)
+        if final is not None:
+            samples.final_changes.append(final)
+        samples.initial_targets.append(getattr(result, result.target_fields[0]))
+        samples.final_targets.append(getattr(result, result.target_fields[1]))
+        if (
+            result.dataset == "TP"
+            and result.target == "TWT"
+            and result.dataset_category == "mixed"
+        ):
+            initial_change = _relative_improvement(
+                baseline_values[2], result.initial_makespan
+            )
+            final_change = _relative_improvement(
+                baseline_values[3], result.makespan
+            )
+            makespan_samples = tp_mixed_twt_makespan_values[result.strategy]
+            if initial_change is not None:
+                makespan_samples.initial_changes.append(initial_change)
+            if final_change is not None:
+                makespan_samples.final_changes.append(final_change)
+            makespan_samples.initial_targets.append(result.initial_makespan)
+            makespan_samples.final_targets.append(result.makespan)
+
+    summaries: defaultdict[
+        tuple[str, str], defaultdict[str, dict[str, MedianChanges]]
+    ] = defaultdict(lambda: defaultdict(dict))
+    for (
+        dataset,
+        target,
+        category,
+        strategy,
+    ), samples in values.items():
+        summaries[(dataset, target)][category][strategy] = MedianChanges(
+            median(samples.initial_changes) if samples.initial_changes else None,
+            median(samples.final_changes) if samples.final_changes else None,
+            bool(samples.initial_targets) and median(samples.initial_targets) == 0,
+            bool(samples.final_targets) and median(samples.final_targets) == 0,
+        )
+
+    completed: dict[tuple[str, str], dict[str, dict[str, MedianChanges]]] = {}
+    for dataset in DATASETS:
+        for target in TARGETS:
+            grouped_values = summaries.get((dataset, target))
+            if not grouped_values:
+                raise ValueError(f"No plot data found for {dataset}-{target}")
+            completed[(dataset, target)] = dict(grouped_values)
+
+    neighborhood_medians = {
+        neighborhood: median(changes)
+        for neighborhood, changes in neighborhood_values.items()
     }
-    metric_label = metric_labels[value_key]
-    for series_index, series_value in enumerate(series_values):
-        values = [averages[x_value].get(series_value, float("nan")) for x_value in x_values]
-        offsets = [
-            position - 0.4 + width / 2 + series_index * width
-            for position in positions
-        ]
-        if horizontal:
-            bars = axis.barh(offsets, values, height=width, label=series_value)
-        else:
-            bars = axis.bar(offsets, values, width=width, label=series_value)
-        if value_key.startswith("relative_"):
-            labels = []
-            for x_value, value in zip(x_values, values):
-                if math.isnan(value):
-                    labels.append("")
-                    continue
-                initial_tardiness = initial_tardiness_averages.get(
-                    x_value, {}
-                ).get(series_value)
-                labels.append(
-                    "TWT=0"
-                    if (
-                        value_key == "relative_tardiness"
-                        and initial_tardiness == 0
-                    )
-                    else f"{value:+.1f}%"
-                )
-            axis.bar_label(bars, labels=labels, padding=2, fontsize=7)
+    if not neighborhood_medians:
+        raise ValueError("No neighborhood comparison data found")
 
-    if horizontal:
-        axis.set_yticks(
-            positions,
-            ["none" if str(value) in {"None", "none"} else str(value) for value in x_values],
+    processing_time_medians: defaultdict[str, dict[str, float]] = defaultdict(dict)
+    for (kind, name), times in processing_time_values.items():
+        processing_time_medians[kind][name] = median(times)
+    for kind in ("dispatching", "improvement", "neighborhood"):
+        if not processing_time_medians.get(kind):
+            raise ValueError(f"No processing-time data found for {kind}")
+
+    tp_mixed_twt_makespan = {
+        strategy: MedianChanges(
+            median(samples.initial_changes) if samples.initial_changes else None,
+            median(samples.final_changes) if samples.final_changes else None,
+            bool(samples.initial_targets) and median(samples.initial_targets) == 0,
+            bool(samples.final_targets) and median(samples.final_targets) == 0,
         )
-        axis.axvline(0, color="black", linewidth=0.8)
-        finite_values = [
-            value
-            for values in averages.values()
-            for value in values.values()
-            if math.isfinite(value)
-        ]
-        maximum_deviation = max((abs(value) for value in finite_values), default=1.0)
-        axis.set_xlim(-maximum_deviation * 1.15, maximum_deviation * 1.15)
-    else:
-        axis.set_xticks(
-            positions,
-            ["none" if str(value) in {"None", "none"} else str(value) for value in x_values],
-        )
-    neighborhood_none_only = (
-        series_key == "neighborhood"
-        and len(series_values) == 1
-        and str(series_values[0]) in {"None", "none"}
+        for strategy, samples in tp_mixed_twt_makespan_values.items()
+    }
+    if not tp_mixed_twt_makespan:
+        raise ValueError("No makespan data found for TP mixed TWT-target schedules")
+
+    return ChartData(
+        dataset_changes=completed,
+        neighborhood_changes=neighborhood_medians,
+        processing_times=dict(processing_time_medians),
+        tp_mixed_twt_makespan=tp_mixed_twt_makespan,
     )
-    if not neighborhood_none_only:
-        axis.legend(
-            loc="upper center",
-            bbox_to_anchor=(0.5, -0.12),
-            borderaxespad=0,
-            ncol=min(len(series_values), 4),
-        )
-    axis.grid(axis="y", alpha=0.25)
-    axis.margins(y=0.15)
-    figure.tight_layout(rect=(0, 0.08, 1, 1))
-    output_file.parent.mkdir(parents=True, exist_ok=True)
-    figure.savefig(output_file, dpi=160)
-    plt.close(figure)
 
 
-def _case_rows(cases: Iterable[dict[str, Any]]) -> list[list[Any]]:
-    columns = (
-        "test_set",
-        "test_name",
-        "dispatch",
-        "improve",
-        "neighborhood",
-        "initial_makespan",
-        "initial_tardiness",
-        "makespan",
-        "tardiness",
-        "computing_time_seconds",
+def _bar_label(value: float) -> str:
+    return f"{value:+.1f}%"
+
+
+def _save_figure(
+    figure: plt.Figure, # pyright: ignore[reportPrivateImportUsage]
+    output_file: Path,
+    output_format: str,
+    dpi: int,
+) -> None:
+    output_path = output_file.with_suffix(f".{output_format}")
+    figure.savefig(output_path, format=output_format, dpi=dpi)
+
+
+def _draw_bracket(
+    axis: plt.Axes, # pyright: ignore[reportPrivateImportUsage]
+    x: float,
+    label_x: float,
+    start: float,
+    end: float,
+    label: str,
+    font_size: float,
+) -> None:
+    top = start - 0.42
+    bottom = end + 0.42
+    transform = axis.get_yaxis_transform()
+    axis.plot(
+        [x, x],
+        [top, bottom],
+        color="black",
+        linewidth=0.8,
+        transform=transform,
+        clip_on=False,
     )
-    return [[case.get(column) for column in columns] for case in cases]
-
-
-def _chart_data_rows(
-    cases: list[dict[str, Any]],
-    makespan_weight: float,
-    tardiness_weight: float,
-) -> list[list[Any]]:
-    rows: list[list[Any]] = []
-    comparisons = (
-        ("neighborhood", "neighborhood", "dispatch"),
-        ("dispatch", "dispatch", "neighborhood"),
-        ("improve", "improve", "dispatch"),
+    axis.plot(
+        [x, x + 0.025],
+        [top, top],
+        color="black",
+        linewidth=0.8,
+        transform=transform,
+        clip_on=False,
     )
-    metric_keys = (
-        "score",
-        "relative_score",
-        "relative_makespan",
-        "relative_tardiness",
-        "initial_makespan",
-        "initial_tardiness",
-        "makespan",
-        "tardiness",
-        "computing_time_seconds",
+    axis.plot(
+        [x, x + 0.025],
+        [bottom, bottom],
+        color="black",
+        linewidth=0.8,
+        transform=transform,
+        clip_on=False,
     )
-    for comparison_name, x_key, series_key in comparisons:
-        for test_set in sorted({str(case["test_set"]) for case in cases}):
-            test_cases = [case for case in cases if case["test_set"] == test_set]
-            averages_by_metric = {
-                metric: (
-                    total_values(test_cases, x_key, series_key, metric)
-                    if metric == "computing_time_seconds"
-                    else average_values(
-                        test_cases,
-                        x_key,
-                        series_key,
-                        metric,
-                        makespan_weight,
-                        tardiness_weight,
-                    )
-                )
-                for metric in metric_keys
-            }
-            for metric, averages in averages_by_metric.items():
-                for x_value in sorted(averages):
-                    for series_value, value in sorted(averages[x_value].items()):
-                        rows.append(
-                            [
-                                test_set,
-                                comparison_name,
-                                x_key,
-                                x_value,
-                                series_key,
-                                series_value,
-                                metric,
-                                value,
-                            ]
-                        )
-    return rows
+    axis.text(
+        label_x,
+        (top + bottom) / 2,
+        label,
+        rotation=90,
+        ha="center",
+        va="center",
+        fontsize=font_size,
+        transform=transform,
+        clip_on=False,
+    )
 
 
-def _write_sheet(
-    workbook: Workbook,
+def draw_panel(
+    axis: plt.Axes, # pyright: ignore[reportPrivateImportUsage]
     title: str,
-    headers: tuple[str, ...],
-    rows: Iterable[list[Any]],
-) -> None:
-    worksheet = workbook.create_sheet(title)
-    worksheet.append(list(headers))
-    for row in rows:
-        worksheet.append(row)
-    worksheet.freeze_panes = "A2"
-    worksheet.auto_filter.ref = worksheet.dimensions
-    for column_index, header in enumerate(headers, start=1):
-        column = next(
-            worksheet.iter_cols(
-                min_col=column_index,
-                max_col=column_index,
-                values_only=True,
-            ),
-            (),
+    grouped_values: dict[str, dict[str, MedianChanges]],
+    *,
+    font_size: float = 8,
+    show_legend: bool = True,
+    tree: bool = True,
+    optimal_label: str = "target = 0",
+) -> int:
+    categories = sorted(grouped_values)
+    row_positions: list[float] = []
+    row_labels: list[str] = []
+    initial_positions: list[float] = []
+    initial_values: list[float] = []
+    initial_optimal: list[bool] = []
+    final_positions: list[float] = []
+    final_values: list[float] = []
+    final_optimal: list[bool] = []
+    category_separators: list[float] = []
+    category_brackets: list[tuple[float, float, str]] = []
+    dispatch_brackets: list[tuple[float, float, str]] = []
+    position = 0.0
+    strategy_count = 0
+    category_gap = 0.1
+
+    for category_index, category in enumerate(categories):
+        if not tree:
+            changes = grouped_values[category][next(iter(grouped_values[category]))]
+            row_positions.append(position)
+            row_labels.append(category)
+            if changes.initial is not None:
+                initial_positions.append(position - 0.19)
+                initial_values.append(changes.initial)
+                initial_optimal.append(changes.initial_optimal)
+            if changes.final is not None:
+                final_positions.append(position + 0.19)
+                final_values.append(changes.final)
+                final_optimal.append(changes.final_optimal)
+            strategy_count += 1
+            position += 1
+            continue
+
+        category_start = position
+        by_dispatching: defaultdict[str, list[tuple[str, MedianChanges]]] = (
+            defaultdict(list)
         )
-        values = (str(value) for value in column if value is not None)
-        width = max((len(value) for value in values), default=len(header))
-        worksheet.column_dimensions[get_column_letter(column_index)].width = min(
-            max(width + 2, len(header) + 2),
-            40,
+        for strategy, changes in grouped_values[category].items():
+            if strategy == "all configurations":
+                by_dispatching[""].append((strategy, changes))
+            elif " / " in strategy:
+                dispatching, improvement = strategy.split(" / ", maxsplit=1)
+                by_dispatching[dispatching].append((improvement, changes))
+            else:
+                by_dispatching[strategy].append(("none", changes))
+
+        for dispatching in sorted(by_dispatching):
+            dispatch_start = position
+            for leaf, changes in sorted(by_dispatching[dispatching]):
+                has_improvement = leaf not in {"none", "default"}
+                row_positions.append(position)
+                row_labels.append(leaf)
+                if changes.initial is not None:
+                    initial_positions.append(position - 0.19)
+                    initial_values.append(changes.initial)
+                    initial_optimal.append(changes.initial_optimal)
+                if has_improvement and changes.final is not None:
+                    final_positions.append(position + 0.19)
+                    final_values.append(changes.final)
+                    final_optimal.append(changes.final_optimal)
+                strategy_count += 1
+                position += 1
+            dispatch_end = position - 1
+            if dispatching:
+                dispatch_brackets.append((dispatch_start, dispatch_end, dispatching))
+        category_end = position - 1
+        category_brackets.append((category_start, category_end, category))
+        if category_index < len(categories) - 1:
+            category_separators.append(position + (category_gap - 1) / 2)
+        position += category_gap
+
+    finite_values = initial_values + final_values
+    axis_extent = max(
+        max((abs(value) for value in finite_values), default=0) * 1.2, 1
+    )
+    initial_widths = [
+        axis_extent if optimal else value
+        for value, optimal in zip(initial_values, initial_optimal)
+    ]
+    final_widths = [
+        axis_extent if optimal else value
+        for value, optimal in zip(final_values, final_optimal)
+    ]
+    initial_bars = axis.barh(
+        initial_positions,
+        initial_widths,
+        height=0.34,
+        color="#4c78a8",
+        label="Initial target",
+    )
+    final_bars = axis.barh(
+        final_positions,
+        final_widths,
+        height=0.34,
+        color="#f58518",
+        label="Final target",
+    )
+    if initial_values:
+        axis.bar_label(
+            initial_bars,
+            labels=[
+                "" if optimal else _bar_label(value)
+                for value, optimal in zip(initial_values, initial_optimal)
+            ],
+            padding=2,
+            fontsize=max(font_size - 1, 5),
+        )
+    if final_values:
+        axis.bar_label(
+            final_bars,
+            labels=[
+                "" if optimal else _bar_label(value)
+                for value, optimal in zip(final_values, final_optimal)
+            ],
+            padding=2,
+            fontsize=max(font_size - 1, 5),
         )
 
+    axis.set_yticks(row_positions, row_labels, fontsize=font_size)
+    axis.invert_yaxis()
+    if row_positions:
+        axis.set_ylim(max(row_positions) + 0.55, min(row_positions) - 0.55)
+    for row_index, row_position in enumerate(row_positions):
+        if row_index % 2 == 0:
+            axis.axhspan(
+                row_position - 0.5,
+                row_position + 0.5,
+                facecolor="#f4f6f8",
+                edgecolor="none",
+                zorder=0,
+            )
+    axis.axvline(0, color="black", linewidth=0.8)
+    axis.grid(axis="x", alpha=0.25)
+    axis.set_axisbelow(True)
+    axis.set_title(title, fontsize=font_size + 2)
+    axis.set_xlabel("Improvement vs. random / none (%)", fontsize=font_size)
+    axis.tick_params(axis="y", pad=2)
+    for separator in category_separators:
+        axis.axhline(separator, color="gray", linewidth=0.6, alpha=0.5)
+    if tree:
+        for start, end, dispatching in dispatch_brackets:
+            _draw_bracket(
+                axis,
+                -TREE_LEVEL_SPACING,
+                -TREE_LEVEL_SPACING - TREE_LABEL_OFFSET,
+                start,
+                end,
+                dispatching,
+                font_size,
+            )
+        for start, end, category in category_brackets:
+            _draw_bracket(
+                axis,
+                -2 * TREE_LEVEL_SPACING,
+                -2 * TREE_LEVEL_SPACING - TREE_LABEL_OFFSET,
+                start,
+                end,
+                category,
+                font_size,
+            )
 
-def write_spreadsheet(
-    cases: list[dict[str, Any]],
+    for bars_positions, optimal_flags in (
+        (initial_positions, initial_optimal),
+        (final_positions, final_optimal),
+    ):
+        for bar_position, optimal in zip(bars_positions, optimal_flags):
+            if optimal:
+                axis.text(
+                    axis_extent / 2,
+                    bar_position,
+                    optimal_label,
+                    ha="center",
+                    va="center",
+                    color="white",
+                    fontsize=max(font_size - 1, 5),
+                    fontweight="bold",
+                )
+
+    axis.set_xlim(-axis_extent, axis_extent)
+    if show_legend:
+        axis.legend(loc="lower right", fontsize=font_size)
+    return strategy_count
+
+
+def _overview_values(
+    grouped_values: dict[str, dict[str, MedianChanges]],
+) -> dict[str, dict[str, MedianChanges]]:
+    overview = {}
+    for category, strategies in grouped_values.items():
+        initial_values = [
+            changes.initial
+            for changes in strategies.values()
+            if changes.initial is not None
+        ]
+        final_values = [
+            changes.final
+            for changes in strategies.values()
+            if changes.final is not None
+        ]
+        overview[category] = {
+            "all configurations": MedianChanges(
+                median(initial_values) if initial_values else None,
+                median(final_values) if final_values else None,
+                median(
+                    [changes.initial_optimal for changes in strategies.values()]
+                )
+                >= 0.5,
+                median([changes.final_optimal for changes in strategies.values()])
+                >= 0.5,
+            )
+        }
+    return overview
+
+
+def draw_value_chart(
     output_file: Path,
-    makespan_weight: float,
-    tardiness_weight: float,
+    title: str,
+    values: dict[str, float],
+    xlabel: str,
+    *,
+    output_format: str,
+    percentage: bool = False,
 ) -> None:
-    workbook = Workbook()
-    default_sheet = workbook.active
-    workbook.remove(default_sheet) # type: ignore
-    _write_sheet(
-        workbook,
-        "benchmark_cases",
-        (
-            "test_set",
-            "test_name",
-            "dispatch",
-            "improve",
-            "neighborhood",
-            "initial_makespan",
-            "initial_tardiness",
-            "makespan",
-            "tardiness",
-            "computing_time_seconds",
-        ),
-        _case_rows(cases),
-    )
-    _write_sheet(
-        workbook,
-        "chart_data",
-        (
-            "test_set",
-            "comparison",
-            "x_key",
-            "x_value",
-            "series_key",
-            "series_value",
-            "metric",
-            "value",
-        ),
-        _chart_data_rows(cases, makespan_weight, tardiness_weight),
-    )
-    output_file.parent.mkdir(parents=True, exist_ok=True)
-    workbook.save(output_file)
-
-
-def plot_relative_computing_time(
-    cases: list[dict[str, Any]],
-    category_key: str,
-    output_file: Path,
-) -> None:
-    totals: defaultdict[str, list[float]] = defaultdict(list)
-    for case in cases:
-        totals[str(case[category_key])].append(float(case["computing_time_seconds"]))
-    averages = {
-        category: median(values)
-        for category, values in totals.items()
-        if values
-    }
-    if not averages:
-        return
-    fastest = min(averages.values())
-    categories = sorted(averages)
-    relative_times = [averages[category] / fastest for category in categories]
-
-    figure, axis = plt.subplots(figsize=(11, 6))
-    bars = axis.bar(categories, relative_times)
-    axis.bar_label(bars, labels=["" for _ in categories], padding=2)
-    axis.set_yticks([])
-    axis.grid(axis="y", alpha=0.25)
-    axis.margins(y=0.15)
-    figure.tight_layout()
-    output_file.parent.mkdir(parents=True, exist_ok=True)
-    figure.savefig(output_file, dpi=160)
+    labels = sorted(values)
+    if not labels:
+        raise ValueError(f"No data available for {title}")
+    chart_values = [values[label] for label in labels]
+    figure_height = max(4.5, 2.5 + len(labels) * 0.45)
+    figure, axis = plt.subplots(figsize=(12, figure_height))
+    bars = axis.barh(range(len(labels)), chart_values, color="#4c78a8")
+    axis.set_yticks(range(len(labels)), labels)
+    axis.set_xlabel(xlabel)
+    axis.set_title(title)
+    axis.axvline(0, color="black", linewidth=0.8)
+    axis.grid(axis="x", alpha=0.25)
+    axis.set_axisbelow(True)
+    if percentage:
+        axis.set_xlim(
+            -max(max(abs(value) for value in chart_values) * 1.2, 1),
+            max(max(abs(value) for value in chart_values) * 1.2, 1),
+        )
+        bar_labels = [_bar_label(value) for value in chart_values]
+        # figure.text(
+        #     0.5,
+        #     0.015,
+        #     "Zero-baseline comparisons with nonzero results are undefined and omitted.",
+        #     ha="center",
+        #     fontsize=8,
+        # )
+    else:
+        axis.set_xlim(left=0, right=max(max(chart_values) * 1.2, 0.001))
+        bar_labels = [f"{value:.3g} s" for value in chart_values]
+    axis.bar_label(bars, labels=bar_labels, padding=3, fontsize=8)
+    figure.tight_layout(rect=(0, 0.07, 1, 1) if percentage else None)
+    _save_figure(figure, output_file, output_format, dpi=160)
     plt.close(figure)
 
 
-def plot_dataset_type(
-    cases: list[dict[str, Any]],
-    dataset_type: str,
-    metric: str,
-    target_directory: Path,
-    makespan_weight: float,
-    tardiness_weight: float,
+def draw_neighborhood_chart(
+    output_file: Path,
+    values: dict[tuple[str, str], float],
+    output_format: str,
 ) -> None:
-    dispatch_cases = [
-        case
-        for case in cases
-        if str(case["improve"]) in {"none", "default"}
-        and str(case["neighborhood"]) in {"None", "none"}
-    ]
-    plot_comparison(
-        dispatch_cases,
-        None,
-        "dispatch",
-        "dispatch",
-        "neighborhood",
-        metric,
-        target_directory / "dispatch" / f"{dataset_type}.png",
-        makespan_weight,
-        tardiness_weight,
-    )
+    neighborhoods = sorted({neighborhood for _, neighborhood in values})
+    improvements = sorted({improvement for improvement, _ in values})
+    if not neighborhoods or not improvements:
+        raise ValueError("No neighborhood comparison data available")
 
-    improve_cases = [
-        case
-        for case in cases
-        if str(case["improve"]) not in {"none", "default"}
-    ]
-    plot_comparison(
-        improve_cases,
-        None,
-        "improve",
-        "improve",
-        "dispatch",
-        metric,
-        target_directory / "improve" / f"{dataset_type}-dispatch.png",
-        makespan_weight,
-        tardiness_weight,
-        cases,
-    )
-    old_neighborhood_chart = (
-        target_directory / "improve" / f"{dataset_type}-neighborhood.png"
-    )
-    for dispatch in sorted({str(case["dispatch"]) for case in improve_cases}):
-        dispatch_cases = [
-            case for case in improve_cases if str(case["dispatch"]) == dispatch
-        ]
-        plot_comparison(
-            dispatch_cases,
-            None,
-            "neighborhood",
-            "neighborhood",
-            "improve",
-            metric,
-            target_directory
-            / "improve"
-            / f"{dataset_type}-neighborhood-{dispatch}.png",
-            makespan_weight,
-            tardiness_weight,
-            cases,
+    figure_height = max(4.5, 2.5 + len(neighborhoods) * 0.45)
+    figure, axis = plt.subplots(figsize=(12, figure_height))
+    colors = plt.rcParams["axes.prop_cycle"].by_key()["color"]
+    group_height = 0.8 / len(improvements)
+    all_values = list(values.values())
+    extent = max(max(abs(value) for value in all_values) * 1.2, 1)
+
+    for improvement_index, improvement in enumerate(improvements):
+        bar_positions = []
+        bar_values = []
+        for row, neighborhood in enumerate(neighborhoods):
+            value = values.get((improvement, neighborhood))
+            if value is not None:
+                bar_positions.append(
+                    row - 0.4 + group_height * (improvement_index + 0.5)
+                )
+                bar_values.append(value)
+        bars = axis.barh(
+            bar_positions,
+            bar_values,
+            height=group_height * 0.9,
+            color=colors[improvement_index % len(colors)],
+            label=improvement,
         )
-    old_neighborhood_chart.unlink(missing_ok=True)
+        axis.bar_label(
+            bars,
+            labels=[_bar_label(value) for value in bar_values],
+            padding=2,
+            fontsize=7,
+        )
 
-    grouped_neighborhood_cases = [
-        {
-            **case,
-            "dispatch_improve": f"{case['dispatch']} / {case['improve']}",
-        }
-        for case in improve_cases
-    ]
-    plot_comparison(
-        grouped_neighborhood_cases,
-        None,
-        "neighborhood",
-        "neighborhood",
-        "dispatch_improve",
-        metric,
-        target_directory
-        / "improve"
-        / f"{dataset_type}-neighborhood-all-dispatch.png",
-        makespan_weight,
-        tardiness_weight,
-        cases,
+    axis.set_yticks(range(len(neighborhoods)), neighborhoods)
+    axis.set_xlim(-extent, extent)
+    axis.axvline(0, color="black", linewidth=0.8)
+    axis.grid(axis="x", alpha=0.25)
+    axis.set_axisbelow(True)
+    axis.set_xlabel("Final median target improvement vs. random / none (%)")
+    axis.legend(
+        loc="upper center",
+        bbox_to_anchor=(0.5, -0.12),
+        ncol=min(len(improvements), 4),
     )
+    figure.tight_layout(rect=(0, 0.14, 1, 1))
+    _save_figure(figure, output_file, output_format, dpi=160)
+    plt.close(figure)
+
+
+def draw_tp_mixed_twt_makespan_chart(
+    output_file: Path,
+    values: dict[str, MedianChanges],
+    output_format: str,
+) -> None:
+    grouped_values = {"mixed": values}
+    strategy_count = len(values)
+    figure_height = max(6.0, 3.0 + strategy_count * 0.22)
+    figure, axis = plt.subplots(figsize=(13, figure_height))
+    draw_panel(
+        axis,
+        "TP mixed schedules optimized for TWT: makespan improvement",
+        grouped_values,
+        optimal_label="optimal",
+    )
+    handles, _ = axis.get_legend_handles_labels()
+    axis.legend(
+        handles,
+        ("Initial makespan improvement", "Final makespan improvement"),
+        loc="lower right",
+        fontsize=8,
+    )
+    tree_indentation = 2 * TREE_LEVEL_SPACING + TREE_LABEL_OFFSET
+    left_margin = tree_indentation * 0.96 / (1 + tree_indentation) + 0.03
+    figure.subplots_adjust(
+        left=left_margin,
+        right=0.96,
+        top=0.97,
+        bottom=0.04,
+    )
+    _save_figure(figure, output_file, output_format, dpi=120)
+    plt.close(figure)
 
 
 def create_charts(
-    cases: list[dict[str, Any]],
+    results_file: Path,
     output_directory: Path,
-    makespan_weight: float,
-    tardiness_weight: float,
+    output_format: str = "png",
 ) -> None:
-    for obsolete_directory_name in (
-        "algorithm",
-        "heuristic",
-        "comparison",
-        "dispatch",
-        "improve",
-        "neighborhood",
+    output_directory.mkdir(parents=True, exist_ok=True)
+    chart_data = summarize_results(results_file)
+
+    for (dataset, target), grouped_values in chart_data.dataset_changes.items():
+        strategy_count = sum(len(strategies) for strategies in grouped_values.values())
+        figure_height = max(6.0, 3.0 + strategy_count * 0.22)
+        figure, axis = plt.subplots(figsize=(13, figure_height))
+        draw_panel(axis, f"{dataset} - {target}", grouped_values)
+        tree_indentation = 2 * TREE_LEVEL_SPACING + TREE_LABEL_OFFSET
+        left_margin = tree_indentation * 0.96 / (1 + tree_indentation) + 0.03
+        figure.subplots_adjust(
+            left=left_margin,
+            right=0.96,
+            top=0.97,
+            bottom=0.07,
+        )
+        # figure.text(
+        #     0.5,
+        #     0.015,
+        #     "Zero-baseline comparisons with nonzero results are undefined and omitted.",
+        #     ha="center",
+        #     fontsize=8,
+        # )
+        _save_figure(
+            figure,
+            output_directory / f"{dataset}-{target}",
+            output_format,
+            dpi=120,
+        )
+        plt.close(figure)
+
+    figure, axes = plt.subplots(3, 2, figsize=(16, 12), squeeze=False)
+    for row_index, dataset in enumerate(DATASETS):
+        for column_index, target in enumerate(TARGETS):
+            axis = axes[row_index][column_index]
+            draw_panel(
+                axis,
+                f"{dataset} - {target}",
+                _overview_values(chart_data.dataset_changes[(dataset, target)]),
+                font_size=7,
+                show_legend=False,
+                tree=False,
+            )
+    figure.legend(
+        handles=axes[0][0].containers[:2],
+        labels=("Initial target", "Final target"),
+        loc="lower center",
+        bbox_to_anchor=(0.5, 0.04),
+        ncol=2,
+    )
+    figure.suptitle("Median improvement overview across configurations")
+    # figure.text(
+    #     0.5,
+    #     0.01,
+    #     "Each category shows the median of the per-configuration medians. "
+    #     "Undefined zero-baseline comparisons are omitted.",
+    #     ha="center",
+    #     fontsize=8,
+    # )
+    figure.tight_layout(rect=(0, 0.08, 1, 0.96))
+    _save_figure(figure, output_directory / "overview", output_format, dpi=160)
+    plt.close(figure)
+
+    draw_tp_mixed_twt_makespan_chart(
+        output_directory / "TP-mixed-TWT-makespan",
+        chart_data.tp_mixed_twt_makespan,
+        output_format,
+    )
+    draw_neighborhood_chart(
+        output_directory / "neighborhood-improvement",
+        chart_data.neighborhood_changes,
+        output_format,
+    )
+    for kind, title in (
+        ("dispatching", "Median processing time by dispatching rule"),
+        ("improvement", "Median processing time by improvement metaheuristic"),
+        ("neighborhood", "Median processing time by neighborhood"),
     ):
-        obsolete_directory = output_directory / obsolete_directory_name
-        if obsolete_directory.is_dir():
-            for obsolete_chart in obsolete_directory.glob("*.png"):
-                obsolete_chart.unlink()
-
-    dataset_names = sorted({str(case["dataset_name"]) for case in cases})
-    targets = sorted({str(case["target"]) for case in cases})
-
-    for dataset_name in dataset_names:
-        dataset_cases = [
-            case for case in cases if str(case["dataset_name"]) == dataset_name
-        ]
-        plot_relative_computing_time(
-            dataset_cases,
-            "dispatch",
-            output_directory / dataset_name / "computing-time-dispatch.png",
+        draw_value_chart(
+            output_directory / f"processing-time-{kind}",
+            title,
+            chart_data.processing_times[kind],
+            "Median processing time (seconds)",
+            output_format=output_format,
         )
-        neighborhood_cases = [
-            case
-            for case in dataset_cases
-            if str(case["improve"]) not in {"none", "default"}
-            and str(case["neighborhood"]) not in {"None", "none"}
-        ]
-        plot_relative_computing_time(
-            neighborhood_cases,
-            "neighborhood",
-            output_directory / dataset_name / "computing-time-neighborhoods.png",
-        )
-
-        for target in targets:
-            target_cases = [
-                case
-                for case in dataset_cases
-                if str(case["target"]) == target
-            ]
-            target_metric = (
-                "relative_makespan"
-                if target.upper() == "CMAX"
-                else "relative_tardiness"
-            )
-            target_directory = output_directory / dataset_name / f"target-{target}"
-            dataset_types = sorted(
-                {str(case["dataset_type"]) for case in target_cases}
-            )
-
-            for dataset_type in dataset_types:
-                type_cases = [
-                    case
-                    for case in target_cases
-                    if str(case["dataset_type"]) == dataset_type
-                ]
-                plot_dataset_type(
-                    type_cases,
-                    dataset_type,
-                    target_metric,
-                    target_directory,
-                    makespan_weight,
-                    tardiness_weight,
-                )
-                if target.upper() == "TWT":
-                    plot_dataset_type(
-                        type_cases,
-                        dataset_type,
-                        "relative_makespan",
-                        target_directory / "Cmax",
-                        makespan_weight,
-                        tardiness_weight,
-                    )
 
 
 def parse_arguments(arguments: Sequence[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Plot ffs-solver benchmark comparisons.")
-    parser.add_argument("--results", type=Path, default=DEFAULT_RESULTS)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--csv",
+        "--results",
+        dest="csv",
+        type=Path,
+        default=DEFAULT_RESULTS_FILE,
+    )
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIRECTORY)
-    parser.add_argument("--makespan-weight", type=float, default=1.0)
-    parser.add_argument("--tardiness-weight", type=float, default=1.0)
+    parser.add_argument(
+        "--format",
+        choices=("png", "pdf"),
+        default="png",
+        help="image format for generated charts (default: png)",
+    )
     return parser.parse_args(arguments)
 
 
 def main(arguments: Sequence[str] | None = None) -> None:
     options = parse_arguments(arguments)
-    if options.makespan_weight == 0 and options.tardiness_weight == 0:
-        raise ValueError("At least one score weight must be non-zero")
-    cases = load_cases(options.results)
-    create_charts(
-        cases,
-        options.output_dir,
-        options.makespan_weight,
-        options.tardiness_weight,
-    )
-    write_spreadsheet(
-        cases,
-        options.output_dir / "visualization_data.xlsx",
-        options.makespan_weight,
-        options.tardiness_weight,
-    )
+    create_charts(options.csv, options.output_dir, options.format)
     print(
-        f"Charts written to {options.output_dir}; "
-        f"spreadsheet written to {options.output_dir / 'visualization_data.xlsx'}"
+        f"Twelve {options.format.upper()} charts written to {options.output_dir}"
     )
 
 
