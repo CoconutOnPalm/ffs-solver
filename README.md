@@ -4,7 +4,7 @@ Solver for the flexible flow shop scheduling problem for the total weighted tard
 It solves the flexible flow shop instances described with 3-field notation as  
 $FFc | r_{j}, s_{ij}, fmly | \theta_1 \sum w_jT_j + \theta_2 C_{max}$ 
 
-This project is a part of my engineering thesis (see <TODO: pdf reference>)
+This project is a part of my [engineering thesis](./Implementation%20of%20Selected%20Algorithms%20for%20the%20Flow%20Shop%20Scheduling%20Problem.pdf)
 
 ## Requirements
 
