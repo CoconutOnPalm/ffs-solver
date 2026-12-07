@@ -45,3 +45,5 @@ target_compile_definitions(ffs-solver PUBLIC SOLVER_VERSION="${GIT_TAG}")
 add_executable(ffs-dataset-generator ${FFS_DATASET_GENERATOR_SRC})
 target_compile_options(ffs-dataset-generator PRIVATE ${FLAGS})
 target_link_libraries(ffs-dataset-generator PRIVATE stdc++exp schedulib argparse nlohmann_json::nlohmann_json)
+
+install(TARGETS ffs-solver RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
