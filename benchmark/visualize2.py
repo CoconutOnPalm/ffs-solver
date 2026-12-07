@@ -95,8 +95,9 @@ class MedianChanges:
 @dataclass(frozen=True)
 class ChartData:
     dataset_changes: dict[tuple[str, str], dict[str, dict[str, MedianChanges]]]
-    neighborhood_changes: dict[str, float]
+    neighborhood_changes: dict[tuple[str, str], float]
     processing_times: dict[str, dict[str, float]]
+    tp_mixed_twt_makespan: dict[str, MedianChanges]
 
 
 @dataclass
@@ -193,7 +194,9 @@ def summarize_results(
     results_file: Path,
 ) -> ChartData:
     """Pair rows with baselines, select neighborhoods, and aggregate medians."""
-    baselines: dict[tuple[str, str, str, str, str], tuple[float, float]] = {}
+    baselines: dict[
+        tuple[str, str, str, str, str], tuple[float, float, float, float]
+    ] = {}
     for result in iter_results(results_file):
         if (
             result.test_type == "dispatch"
@@ -207,13 +210,18 @@ def summarize_results(
             baselines[result.instance_key] = (
                 getattr(result, result.target_fields[0]),
                 getattr(result, result.target_fields[1]),
+                result.initial_makespan,
+                result.makespan,
             )
 
     values: defaultdict[tuple[str, str, str, str], ChangeSamples] = defaultdict(
         lambda: ChangeSamples([], [], [], [])
     )
-    neighborhood_values: defaultdict[str, list[float]] = defaultdict(list)
+    neighborhood_values: defaultdict[tuple[str, str], list[float]] = defaultdict(list)
     processing_time_values: defaultdict[tuple[str, str], list[float]] = defaultdict(list)
+    tp_mixed_twt_makespan_values: defaultdict[str, ChangeSamples] = defaultdict(
+        lambda: ChangeSamples([], [], [], [])
+    )
     best_neighborhoods: dict[
         tuple[str, str, str, str, str, str, str], Result
     ] = {}
@@ -242,6 +250,24 @@ def summarize_results(
                 samples.final_changes.append(final)
             samples.initial_targets.append(getattr(result, result.target_fields[0]))
             samples.final_targets.append(getattr(result, result.target_fields[1]))
+            if (
+                result.dataset == "TP"
+                and result.target == "TWT"
+                and result.dataset_category == "mixed"
+            ):
+                initial_change = _relative_improvement(
+                    baseline_values[2], result.initial_makespan
+                )
+                final_change = _relative_improvement(
+                    baseline_values[3], result.makespan
+                )
+                makespan_samples = tp_mixed_twt_makespan_values[result.strategy]
+                if initial_change is not None:
+                    makespan_samples.initial_changes.append(initial_change)
+                if final_change is not None:
+                    makespan_samples.final_changes.append(final_change)
+                makespan_samples.initial_targets.append(result.initial_makespan)
+                makespan_samples.final_targets.append(result.makespan)
             processing_time_values[("dispatching", result.dispatching)].append(
                 result.computing_time_seconds
             )
@@ -256,8 +282,13 @@ def summarize_results(
         neighborhood_change = _relative_improvement(
             baseline_values[1], result.final_target
         )
-        if neighborhood_change is not None:
-            neighborhood_values[result.neighborhood].append(neighborhood_change)
+        if (
+            neighborhood_change is not None
+            and result.neighborhood not in {"", "none", "default"}
+        ):
+            neighborhood_values[
+                (result.improvement, result.neighborhood)
+            ].append(neighborhood_change)
         processing_time_values[("improvement", result.improvement)].append(
             result.computing_time_seconds
         )
@@ -303,6 +334,24 @@ def summarize_results(
             samples.final_changes.append(final)
         samples.initial_targets.append(getattr(result, result.target_fields[0]))
         samples.final_targets.append(getattr(result, result.target_fields[1]))
+        if (
+            result.dataset == "TP"
+            and result.target == "TWT"
+            and result.dataset_category == "mixed"
+        ):
+            initial_change = _relative_improvement(
+                baseline_values[2], result.initial_makespan
+            )
+            final_change = _relative_improvement(
+                baseline_values[3], result.makespan
+            )
+            makespan_samples = tp_mixed_twt_makespan_values[result.strategy]
+            if initial_change is not None:
+                makespan_samples.initial_changes.append(initial_change)
+            if final_change is not None:
+                makespan_samples.final_changes.append(final_change)
+            makespan_samples.initial_targets.append(result.initial_makespan)
+            makespan_samples.final_targets.append(result.makespan)
 
     summaries: defaultdict[
         tuple[str, str], defaultdict[str, dict[str, MedianChanges]]
@@ -342,10 +391,23 @@ def summarize_results(
         if not processing_time_medians.get(kind):
             raise ValueError(f"No processing-time data found for {kind}")
 
+    tp_mixed_twt_makespan = {
+        strategy: MedianChanges(
+            median(samples.initial_changes) if samples.initial_changes else None,
+            median(samples.final_changes) if samples.final_changes else None,
+            bool(samples.initial_targets) and median(samples.initial_targets) == 0,
+            bool(samples.final_targets) and median(samples.final_targets) == 0,
+        )
+        for strategy, samples in tp_mixed_twt_makespan_values.items()
+    }
+    if not tp_mixed_twt_makespan:
+        raise ValueError("No makespan data found for TP mixed TWT-target schedules")
+
     return ChartData(
         dataset_changes=completed,
         neighborhood_changes=neighborhood_medians,
         processing_times=dict(processing_time_medians),
+        tp_mixed_twt_makespan=tp_mixed_twt_makespan,
     )
 
 
@@ -420,6 +482,7 @@ def draw_panel(
     font_size: float = 8,
     show_legend: bool = True,
     tree: bool = True,
+    optimal_label: str = "target = 0",
 ) -> int:
     categories = sorted(grouped_values)
     row_positions: list[float] = []
@@ -470,13 +533,14 @@ def draw_panel(
         for dispatching in sorted(by_dispatching):
             dispatch_start = position
             for leaf, changes in sorted(by_dispatching[dispatching]):
+                has_improvement = leaf not in {"none", "default"}
                 row_positions.append(position)
                 row_labels.append(leaf)
                 if changes.initial is not None:
                     initial_positions.append(position - 0.19)
                     initial_values.append(changes.initial)
                     initial_optimal.append(changes.initial_optimal)
-                if changes.final is not None:
+                if has_improvement and changes.final is not None:
                     final_positions.append(position + 0.19)
                     final_values.append(changes.final)
                     final_optimal.append(changes.final_optimal)
@@ -590,7 +654,7 @@ def draw_panel(
                 axis.text(
                     axis_extent / 2,
                     bar_position,
-                    "target = 0",
+                    optimal_label,
                     ha="center",
                     va="center",
                     color="white",
@@ -678,6 +742,97 @@ def draw_value_chart(
     plt.close(figure)
 
 
+def draw_neighborhood_chart(
+    output_file: Path,
+    values: dict[tuple[str, str], float],
+    output_format: str,
+) -> None:
+    neighborhoods = sorted({neighborhood for _, neighborhood in values})
+    improvements = sorted({improvement for improvement, _ in values})
+    if not neighborhoods or not improvements:
+        raise ValueError("No neighborhood comparison data available")
+
+    figure_height = max(4.5, 2.5 + len(neighborhoods) * 0.45)
+    figure, axis = plt.subplots(figsize=(12, figure_height))
+    colors = plt.rcParams["axes.prop_cycle"].by_key()["color"]
+    group_height = 0.8 / len(improvements)
+    all_values = list(values.values())
+    extent = max(max(abs(value) for value in all_values) * 1.2, 1)
+
+    for improvement_index, improvement in enumerate(improvements):
+        bar_positions = []
+        bar_values = []
+        for row, neighborhood in enumerate(neighborhoods):
+            value = values.get((improvement, neighborhood))
+            if value is not None:
+                bar_positions.append(
+                    row - 0.4 + group_height * (improvement_index + 0.5)
+                )
+                bar_values.append(value)
+        bars = axis.barh(
+            bar_positions,
+            bar_values,
+            height=group_height * 0.9,
+            color=colors[improvement_index % len(colors)],
+            label=improvement,
+        )
+        axis.bar_label(
+            bars,
+            labels=[_bar_label(value) for value in bar_values],
+            padding=2,
+            fontsize=7,
+        )
+
+    axis.set_yticks(range(len(neighborhoods)), neighborhoods)
+    axis.set_xlim(-extent, extent)
+    axis.axvline(0, color="black", linewidth=0.8)
+    axis.grid(axis="x", alpha=0.25)
+    axis.set_axisbelow(True)
+    axis.set_xlabel("Final median target improvement vs. random / none (%)")
+    axis.legend(
+        loc="upper center",
+        bbox_to_anchor=(0.5, -0.12),
+        ncol=min(len(improvements), 4),
+    )
+    figure.tight_layout(rect=(0, 0.14, 1, 1))
+    _save_figure(figure, output_file, output_format, dpi=160)
+    plt.close(figure)
+
+
+def draw_tp_mixed_twt_makespan_chart(
+    output_file: Path,
+    values: dict[str, MedianChanges],
+    output_format: str,
+) -> None:
+    grouped_values = {"mixed": values}
+    strategy_count = len(values)
+    figure_height = max(6.0, 3.0 + strategy_count * 0.22)
+    figure, axis = plt.subplots(figsize=(13, figure_height))
+    draw_panel(
+        axis,
+        "TP mixed schedules optimized for TWT: makespan improvement",
+        grouped_values,
+        optimal_label="optimal",
+    )
+    handles, _ = axis.get_legend_handles_labels()
+    axis.legend(
+        handles,
+        ("Initial makespan improvement", "Final makespan improvement"),
+        loc="lower right",
+        fontsize=8,
+    )
+    tree_indentation = 2 * TREE_LEVEL_SPACING + TREE_LABEL_OFFSET
+    left_margin = tree_indentation * 0.96 / (1 + tree_indentation) + 0.03
+    figure.subplots_adjust(
+        left=left_margin,
+        right=0.96,
+        top=0.97,
+        bottom=0.04,
+    )
+    _save_figure(figure, output_file, output_format, dpi=120)
+    plt.close(figure)
+
+
 def create_charts(
     results_file: Path,
     output_directory: Path,
@@ -746,13 +901,15 @@ def create_charts(
     _save_figure(figure, output_directory / "overview", output_format, dpi=160)
     plt.close(figure)
 
-    draw_value_chart(
+    draw_tp_mixed_twt_makespan_chart(
+        output_directory / "TP-mixed-TWT-makespan",
+        chart_data.tp_mixed_twt_makespan,
+        output_format,
+    )
+    draw_neighborhood_chart(
         output_directory / "neighborhood-improvement",
-        "Median neighborhood improvement across all datasets and targets",
         chart_data.neighborhood_changes,
-        "Final target improvement vs. random / none (%)",
-        output_format=output_format,
-        percentage=True,
+        output_format,
     )
     for kind, title in (
         ("dispatching", "Median processing time by dispatching rule"),
@@ -791,7 +948,7 @@ def main(arguments: Sequence[str] | None = None) -> None:
     options = parse_arguments(arguments)
     create_charts(options.csv, options.output_dir, options.format)
     print(
-        f"Eleven {options.format.upper()} charts written to {options.output_dir}"
+        f"Twelve {options.format.upper()} charts written to {options.output_dir}"
     )
 
 
