@@ -93,6 +93,8 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 		sl::_internal::LogLevel(sl::_internal::LogLevel::Debug);
 	}
 	
+	m_options.target(parser.get("--target"));
+	m_options.optimize_dispatch_params(parser.get<bool>("--optimize-dispatch-params"));
 	m_options.input_file(parser.get("file"));
 	m_options.output_file(parser.present("--output-file"));
 	m_options.benchmark_results(parser.present("--result-file"));
@@ -100,8 +102,6 @@ const ProgramOptions& ArgParser::parse(const int argc, const char* const argv[])
 	m_options.improvement_heuristic(parser.get<std::vector<std::string>>("--improve"));
 	m_options.verbose(parser.get<bool>("--verbose"));
 	m_options.quiet(parser.get<bool>("--quiet"));
-	m_options.target(parser.get("--target"));
-	m_options.optimize_dispatch_params(parser.get<bool>("--optimize-dispatch-params"));
 
 	if (parser.is_used("-j")) {
 		size_t num_threads = static_cast<size_t>(parser.get<size_t>("-j"));
